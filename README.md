@@ -12,7 +12,7 @@
 
 ### Установка на компьютер
 
-1. Откройте https://github.com/aviy17/powland_aec
+1. Откройте https://github.com/gorac1o/powland_aec
 2. Нажмите зелёную кнопку **Code**, затем **Download ZIP**.
 3. Распакуйте архив в любую папку, например на Рабочий стол.
 4. Откройте эту папку и дважды нажмите `build.bat`.
@@ -55,7 +55,7 @@
 
 ### Встановлення на комп'ютер
 
-1. Відкрийте https://github.com/aviy17/powland_aec
+1. Відкрийте https://github.com/gorac1o/powland_aec
 2. Натисніть зелену кнопку **Code**, потім **Download ZIP**.
 3. Розпакуйте архів у будь-яку папку, наприклад на Робочий стіл.
 4. Відкрийте цю папку і двічі натисніть `build.bat`.
@@ -98,7 +98,7 @@
 
 ### Install on the computer
 
-1. Open https://github.com/aviy17/powland_aec
+1. Open https://github.com/gorac1o/powland_aec
 2. Click the green **Code** button, then **Download ZIP**.
 3. Unzip the archive into any folder, for example the Desktop.
 4. Open that folder and double-click `build.bat`.
