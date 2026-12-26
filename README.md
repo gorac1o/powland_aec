@@ -1,27 +1,133 @@
 # powland_aec
 
-Widget and optional server for a Powland / AEC Cloud inverter.
-
-## English
-
-Need: Windows, .NET Framework 4.8, AEC account.
-
-Without a server: run `build.bat`, then `InvertorMonitor.exe`, log in with the AEC email and password. History is stored on this PC and only while it is on.
-
-With a server: Ubuntu, Docker, AEC login, Telegram bot token, admin Telegram id. Copy `server/stack/.env.example` to `.env` and `aec.example.json` to `aec.json`. Run `sh deploy.sh`. In `%AppData%\InvertorMonitor\settings.json` set `serverUrl` and `serverToken`.
-
-## Українська
-
-Потрібно: Windows, .NET Framework 4.8, акаунт AEC.
-
-Без сервера: `build.bat`, потім `InvertorMonitor.exe`, увійти email і паролем AEC. Історія зберігається на цьому ПК і лише поки він увімкнений.
-
-З сервером: Ubuntu, Docker, логін AEC, токен Telegram-бота, id адміна. Скопіюйте `server/stack/.env.example` в `.env` і `aec.example.json` в `aec.json`. Запустіть `sh deploy.sh`. У `%AppData%\InvertorMonitor\settings.json` вкажіть `serverUrl` і `serverToken`.
+Программа для Windows: показывает заряд батареи, нагрузку и есть ли свет.  
+Сервер не обязателен.
 
 ## Русский
 
-Нужно: Windows, .NET Framework 4.8, аккаунт AEC.
+### Что подготовить
 
-Без сервера: `build.bat`, затем `InvertorMonitor.exe`, войти email и паролем AEC. История хранится на этом ПК и только пока он включён.
+1. Компьютер с Windows.
+2. Email и пароль от приложения AEC Cloud. Это тот же вход, что в телефоне.
 
-С сервером: Ubuntu, Docker, логин AEC, токен Telegram-бота, id админа. Скопируйте `server/stack/.env.example` в `.env` и `aec.example.json` в `aec.json`. Запустите `sh deploy.sh`. В `%AppData%\InvertorMonitor\settings.json` укажите `serverUrl` и `serverToken`.
+### Установка на компьютер
+
+1. Откройте https://github.com/aviy17/powland_aec
+2. Нажмите зелёную кнопку **Code**, затем **Download ZIP**.
+3. Распакуйте архив в любую папку, например на Рабочий стол.
+4. Откройте эту папку и дважды нажмите `build.bat`.
+5. Если появится ошибка, установите [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) и снова запустите `build.bat`.
+6. В папке появится `InvertorMonitor.exe`. Запустите его.
+7. Введите email и пароль AEC и нажмите вход.
+
+Готово. Окно можно свернуть в трей возле часов.
+
+Без сервера история света хранится только на этом компьютере и только пока он включён.
+
+### Если нужен сервер и Telegram-бот
+
+Это необязательно. Нужны сервер с Ubuntu, Docker, логин AEC, Telegram-бот и ваш Telegram id.
+
+1. Создайте бота у [@BotFather](https://t.me/BotFather) командой `/newbot` и сохраните токен.
+2. Узнайте свой Telegram id у [@userinfobot](https://t.me/userinfobot).
+3. На сервере установите Docker.
+4. Скачайте этот проект на сервер и откройте папку `server/stack`.
+5. Скопируйте `.env.example` в файл `.env`.
+6. В `.env` впишите:
+   - `ADMIN_ID` — ваш Telegram id
+   - `BOT_TOKEN` — токен бота
+   - `POSTGRES_PASSWORD` — любой свой пароль для базы
+   - `API_TOKEN` — любая длинная строка, её же потом укажете в виджете
+7. Скопируйте `aec.example.json` в файл `aec.json` и впишите email и пароль AEC.
+8. В папке проекта выполните `sh deploy.sh`.
+9. На компьютере откройте файл `%AppData%\InvertorMonitor\settings.json` и допишите:
+   - `serverUrl` — `http://IP-сервера:8787`
+   - `serverToken` — тот же `API_TOKEN`
+10. Перезапустите `InvertorMonitor.exe`.
+11. Откройте своего бота в Telegram и нажмите Start.
+
+## Українська
+
+### Що підготувати
+
+1. Комп'ютер з Windows.
+2. Email і пароль від додатка AEC Cloud. Це той самий вхід, що й у телефоні.
+
+### Встановлення на комп'ютер
+
+1. Відкрийте https://github.com/aviy17/powland_aec
+2. Натисніть зелену кнопку **Code**, потім **Download ZIP**.
+3. Розпакуйте архів у будь-яку папку, наприклад на Робочий стіл.
+4. Відкрийте цю папку і двічі натисніть `build.bat`.
+5. Якщо з'явиться помилка, встановіть [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) і знову запустіть `build.bat`.
+6. У папці з'явиться `InvertorMonitor.exe`. Запустіть його.
+7. Введіть email і пароль AEC і натисніть вхід.
+
+Готово. Вікно можна згорнути в трей біля годинника.
+
+Без сервера історія світла зберігається лише на цьому комп'ютері і лише поки він увімкнений.
+
+### Якщо потрібен сервер і Telegram-бот
+
+Це необов'язково. Потрібні сервер з Ubuntu, Docker, логін AEC, Telegram-бот і ваш Telegram id.
+
+1. Створіть бота в [@BotFather](https://t.me/BotFather) командою `/newbot` і збережіть токен.
+2. Дізнайтеся свій Telegram id у [@userinfobot](https://t.me/userinfobot).
+3. На сервері встановіть Docker.
+4. Завантажте цей проект на сервер і відкрийте папку `server/stack`.
+5. Скопіюйте `.env.example` у файл `.env`.
+6. У `.env` впишіть:
+   - `ADMIN_ID` — ваш Telegram id
+   - `BOT_TOKEN` — токен бота
+   - `POSTGRES_PASSWORD` — будь-який свій пароль для бази
+   - `API_TOKEN` — будь-який довгий рядок, його ж потім вкажете у віджеті
+7. Скопіюйте `aec.example.json` у файл `aec.json` і впишіть email і пароль AEC.
+8. У папці проекту виконайте `sh deploy.sh`.
+9. На комп'ютері відкрийте файл `%AppData%\InvertorMonitor\settings.json` і допишіть:
+   - `serverUrl` — `http://IP-сервера:8787`
+   - `serverToken` — той самий `API_TOKEN`
+10. Перезапустіть `InvertorMonitor.exe`.
+11. Відкрийте свого бота в Telegram і натисніть Start.
+
+## English
+
+### What you need
+
+1. A Windows computer.
+2. The email and password from the AEC Cloud app. This is the same login as on the phone.
+
+### Install on the computer
+
+1. Open https://github.com/aviy17/powland_aec
+2. Click the green **Code** button, then **Download ZIP**.
+3. Unzip the archive into any folder, for example the Desktop.
+4. Open that folder and double-click `build.bat`.
+5. If you see an error, install [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) and run `build.bat` again.
+6. The folder will contain `InvertorMonitor.exe`. Start it.
+7. Enter the AEC email and password and sign in.
+
+Done. You can minimize the window to the tray near the clock.
+
+Without a server, light history is stored only on this computer and only while it is on.
+
+### If you also want a server and a Telegram bot
+
+This is optional. You need an Ubuntu server, Docker, the AEC login, a Telegram bot, and your Telegram id.
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) using `/newbot` and save the token.
+2. Get your Telegram id from [@userinfobot](https://t.me/userinfobot).
+3. Install Docker on the server.
+4. Download this project to the server and open the `server/stack` folder.
+5. Copy `.env.example` to a file named `.env`.
+6. In `.env` fill in:
+   - `ADMIN_ID` — your Telegram id
+   - `BOT_TOKEN` — the bot token
+   - `POSTGRES_PASSWORD` — any password for the database
+   - `API_TOKEN` — any long string; you will also put it in the widget
+7. Copy `aec.example.json` to `aec.json` and enter the AEC email and password.
+8. In the project folder run `sh deploy.sh`.
+9. On the computer open `%AppData%\InvertorMonitor\settings.json` and add:
+   - `serverUrl` — `http://SERVER-IP:8787`
+   - `serverToken` — the same `API_TOKEN`
+10. Restart `InvertorMonitor.exe`.
+11. Open your bot in Telegram and press Start.
