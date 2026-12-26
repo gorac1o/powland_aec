@@ -1,0 +1,7 @@
+InvertorMonitor.exe
+*.pdb
+.env
+aec.json
+events-backup.csv
+.deploy/
+server/stack/.env

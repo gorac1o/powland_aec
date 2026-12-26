@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:16
+    container_name: invertor-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: invertor
+      POSTGRES_USER: invertor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Europe/Kyiv
+    volumes:
+      - invertor-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U invertor -d invertor"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: ./api
+    container_name: invertor-api
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8787:8787"
+    volumes:
+      - ./aec.json:/data/aec.json:ro
+
+  bot:
+    build: ./bot
+    container_name: invertor-bot
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - api
+
+volumes:
+  invertor-pg:

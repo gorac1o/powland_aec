@@ -1,0 +1,15 @@
+[Unit]
+Description=Light history
+After=network.target
+
+[Service]
+Type=simple
+User=lighthist
+Group=lighthist
+WorkingDirectory=/opt/light-history
+ExecStart=/usr/bin/python3 /opt/light-history/server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

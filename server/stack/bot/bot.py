@@ -1,0 +1,503 @@
+#!/usr/bin/env python3
+import json
+import os
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta
+
+API = os.environ.get("API_URL", "http://api:8787")
+TOKEN = os.environ.get("API_TOKEN", "")
+BOT = os.environ.get("BOT_TOKEN", "").strip()
+ADMIN_ID = int(os.environ.get("ADMIN_ID", "0") or "0")
+
+MONTHS = [
+    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+]
+WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+
+_offset = 0
+_pending_add = set()
+_event_weeks = {}
+_calendar_month = {}
+_bot_username = ""
+
+
+def api(method, path, body=None):
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(
+        API + path,
+        data=data,
+        headers={
+            "Authorization": "Bearer " + TOKEN,
+            "Content-Type": "application/json",
+        },
+        method=method,
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def tg(method, payload):
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.telegram.org/bot%s/%s" % (BOT, method),
+        data=data,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")
+        raise RuntimeError(body) from exc
+
+
+def reply_keyboard(rows):
+    return {
+        "keyboard": [[{"text": item} for item in row] for row in rows],
+        "resize_keyboard": True,
+    }
+
+
+def main_keyboard(access):
+    row1 = []
+    row2 = []
+    if access.get("metrics"):
+        row1.append("Показатели")
+    if access.get("events"):
+        row1.append("События")
+    if access.get("calendar"):
+        row2.append("Календарь")
+    if access.get("admin"):
+        row2.append("Пользователи")
+    rows = []
+    if row1:
+        rows.append(row1)
+    if row2:
+        rows.append(row2)
+    if not rows:
+        rows = [["Нет доступа"]]
+    return reply_keyboard(rows)
+
+
+def section_keyboard(extra=None):
+    rows = []
+    if extra:
+        rows.append(extra)
+    rows.append(["Назад"])
+    return reply_keyboard(rows)
+
+
+def access_for(user):
+    user_id = int(user.get("id"))
+    username = user.get("username") or ""
+    return api("GET", "/access?id=%s&username=%s" % (user_id, urllib.parse.quote(username)))
+
+
+def fmt_num(value, unit):
+    if value is None:
+        return "—"
+    number = float(value)
+    text = str(int(round(number))) if abs(number) >= 100 else ("%g" % round(number, 2))
+    return text + " " + unit
+
+
+def metrics_text():
+    data = api("GET", "/metrics")
+    grid = data.get("grid")
+    title = "Есть свет" if grid == "on" else "Нет света" if grid == "off" else "Нет данных"
+    lines = [
+        title,
+        "",
+        "АКБ: %s" % fmt_num(data.get("soc"), "%"),
+        "АКБ: %s" % fmt_num(data.get("batteryVoltage"), "В"),
+        "АКБ: %s" % fmt_num(data.get("batteryTemp"), "°C"),
+        "Нагрузка: %s" % fmt_num(data.get("load"), "Вт"),
+        "Заряд: %s" % fmt_num(data.get("charge"), "Вт"),
+        "Разряд: %s" % fmt_num(data.get("discharge"), "Вт"),
+        "Сеть: %s" % fmt_num(data.get("gridVoltage"), "В"),
+        "Общ. нагрузка: %s" % fmt_num(data.get("purchase"), "Вт"),
+    ]
+    return "\n".join(lines)
+
+
+def events_text(chat_id):
+    weeks = _event_weeks.get(chat_id, 1)
+    anchor = datetime.now()
+    lines = []
+    has_older = False
+    for week in range(weeks):
+        end = anchor - timedelta(days=7 * week)
+        start = anchor - timedelta(days=7 * (week + 1))
+        if week == 0:
+            end = anchor + timedelta(minutes=1)
+        page = api(
+            "GET",
+            "/events?from=%s&to=%s"
+            % (
+                urllib.parse.quote(start.strftime("%Y-%m-%d %H:%M:%S")),
+                urllib.parse.quote(end.strftime("%Y-%m-%d %H:%M:%S")),
+            ),
+        )
+        if week > 0:
+            lines.append("%s – %s" % (start.strftime("%d.%m"), end.strftime("%d.%m")))
+        events = page.get("events") or []
+        if not events and week == 0:
+            lines.append("За последние 7 дней событий нет.")
+        for item in events:
+            at = datetime.strptime(item["at"], "%Y-%m-%d %H:%M:%S")
+            title = "Есть свет" if int(item["state"]) == 1 else "Нет света"
+            lines.append("%s - %s  %s" % (at.strftime("%H:%M"), at.strftime("%d.%m"), title))
+        if week == weeks - 1:
+            has_older = bool(page.get("hasOlder"))
+    return "\n".join(lines), has_older
+
+
+def calendar_markup(year, month, selected=None):
+    first = datetime(year, month, 1)
+    start = (first.weekday()) % 7
+    if month == 12:
+        days = 31
+    else:
+        days = (datetime(year, month + 1, 1) - timedelta(days=1)).day
+    rows = [[
+        {"text": "‹", "callback_data": "cal:%04d-%02d:prev" % (year, month)},
+        {"text": "%s %s" % (MONTHS[month - 1], year), "callback_data": "cal:%04d-%02d:stay" % (year, month)},
+        {"text": "›", "callback_data": "cal:%04d-%02d:next" % (year, month)},
+    ]]
+    rows.append([{"text": name, "callback_data": "noop"} for name in WEEKDAYS])
+    row = []
+    for _ in range(start):
+        row.append({"text": " ", "callback_data": "noop"})
+    for day in range(1, days + 1):
+        label = str(day)
+        if selected == day:
+            label = "·%s·" % day
+        row.append({"text": label, "callback_data": "day:%04d-%02d-%02d" % (year, month, day)})
+        if len(row) == 7:
+            rows.append(row)
+            row = []
+    if row:
+        while len(row) < 7:
+            row.append({"text": " ", "callback_data": "noop"})
+        rows.append(row)
+    rows.append([{"text": "Сегодня", "callback_data": "day:%s" % datetime.now().strftime("%Y-%m-%d")}])
+    return {"inline_keyboard": rows}
+
+
+def users_markup():
+    data = api("GET", "/users")
+    rows = []
+    for user in data.get("users") or []:
+        label = user.get("username") or str(user.get("id"))
+        rows.append([{"text": label, "callback_data": "user:%s" % user["id"]}])
+    for pending in data.get("pending") or []:
+        rows.append([{"text": "@%s (ждёт вход)" % pending["username"], "callback_data": "noop"}])
+    if not rows:
+        rows.append([{"text": "Пользователей пока нет", "callback_data": "noop"}])
+    return {"inline_keyboard": rows}
+
+
+def user_markup(user_id):
+    data = api("GET", "/users")
+    current = None
+    for user in data.get("users") or []:
+        if int(user["id"]) == int(user_id):
+            current = user
+            break
+    if not current:
+        return users_markup()
+    def flag(name, enabled):
+        return "%s %s" % ("вкл." if enabled else "выкл.", name)
+    return {
+        "inline_keyboard": [
+            [{"text": flag("Показатели", current["metrics"]), "callback_data": "tog:%s:metrics" % user_id}],
+            [{"text": flag("События", current["events"]), "callback_data": "tog:%s:events" % user_id}],
+            [{"text": flag("Календарь", current["calendar"]), "callback_data": "tog:%s:calendar" % user_id}],
+            [{"text": "Удалить пользователя", "callback_data": "del:%s" % user_id}],
+            [{"text": "К списку", "callback_data": "users"}],
+        ]
+    }
+
+
+def remember(chat_id, menu, message_id):
+    api("POST", "/bot-state", {"chat_id": chat_id, "menu": menu, "message_id": message_id})
+
+
+def last_state(chat_id):
+    return api("GET", "/bot-state?chat_id=%s" % chat_id)
+
+
+def delete_message(chat_id, message_id):
+    if not message_id:
+        return
+    try:
+        alert = api("GET", "/alert?chat_id=%s&message_id=%s" % (chat_id, message_id))
+        if alert.get("alert"):
+            return
+        tg("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+    except Exception:
+        pass
+
+
+def bot_link():
+    global _bot_username
+    if not _bot_username:
+        me = tg("getMe", {})
+        _bot_username = ((me or {}).get("result") or {}).get("username") or ""
+    if not _bot_username:
+        return ""
+    return "https://t.me/" + _bot_username
+
+
+def show_menu(chat_id, menu, text, keyboard, inline=None, edit=False, parse_mode=None):
+    state = last_state(chat_id)
+    same = state.get("menu") == menu and state.get("message_id")
+    payload = {
+        "chat_id": chat_id,
+        "text": text,
+        "reply_markup": inline if inline is not None else keyboard,
+    }
+    if edit and same:
+        edit_payload = {
+            "chat_id": chat_id,
+            "message_id": state["message_id"],
+            "text": text,
+        }
+        if parse_mode:
+            edit_payload["parse_mode"] = parse_mode
+        if inline is not None:
+            edit_payload["reply_markup"] = inline
+        try:
+            tg("editMessageText", edit_payload)
+            remember(chat_id, menu, state["message_id"])
+            return
+        except Exception as exc:
+            if "message is not modified" in str(exc).lower():
+                remember(chat_id, menu, state["message_id"])
+                return
+            # Сообщение с reply-клавиатурой Telegram править не даёт.
+            replacement = {"chat_id": chat_id, "text": text}
+            if parse_mode:
+                replacement["parse_mode"] = parse_mode
+            sent = tg("sendMessage", replacement)
+            message_id = ((sent or {}).get("result") or {}).get("message_id")
+            delete_message(chat_id, state["message_id"])
+            remember(chat_id, menu, message_id)
+            return
+    if state.get("message_id") and state.get("menu") != menu:
+        delete_message(chat_id, state["message_id"])
+    send_payload = {"chat_id": chat_id, "text": text}
+    if parse_mode:
+        send_payload["parse_mode"] = parse_mode
+    if inline is not None:
+        send_payload["reply_markup"] = inline
+    elif keyboard is not None:
+        send_payload["reply_markup"] = keyboard
+    sent = tg("sendMessage", send_payload)
+    message_id = ((sent or {}).get("result") or {}).get("message_id")
+    remember(chat_id, menu, message_id)
+
+
+def open_main(chat_id, access):
+    show_menu(chat_id, "main", "Главное меню", main_keyboard(access))
+
+
+def open_metrics(chat_id, access, refresh=False):
+    show_menu(
+        chat_id,
+        "metrics",
+        metrics_text(),
+        section_keyboard(["Обновить"]),
+        edit=refresh,
+    )
+
+
+def open_events(chat_id, access, more=False):
+    if more:
+        _event_weeks[chat_id] = _event_weeks.get(chat_id, 1) + 1
+    else:
+        _event_weeks[chat_id] = 1
+    text, has_older = events_text(chat_id)
+    extra = ["Предыдущие 7 дней"] if has_older else None
+    show_menu(chat_id, "events", text, section_keyboard(extra), edit=more)
+
+
+def open_calendar(chat_id, year=None, month=None, selected=None, summary=None):
+    now = datetime.now()
+    year = year or now.year
+    month = month or now.month
+    _calendar_month[chat_id] = (year, month)
+    text = "Календарь отключений\nВыберите день."
+    if summary:
+        text = summary
+    show_menu(
+        chat_id,
+        "calendar",
+        text,
+        section_keyboard(),
+        inline=calendar_markup(year, month, selected),
+        edit=True if _calendar_month.get(chat_id) else False,
+    )
+
+
+def open_users(chat_id, added=None):
+    text = "Пользователи\nНажмите пользователя или Добавить."
+    parse_mode = None
+    if added:
+        link = bot_link()
+        text = (
+            "Пользователь %s добавлен.\n"
+            "Ссылка на бота, нажмите чтобы скопировать:\n"
+            "<code>%s</code>\n\n"
+            "Нажмите пользователя или Добавить."
+        ) % (added.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), link)
+        parse_mode = "HTML"
+    show_menu(
+        chat_id,
+        "users",
+        text,
+        section_keyboard(["Добавить"]),
+        inline=users_markup(),
+        parse_mode=parse_mode,
+    )
+
+
+def handle_text(message):
+    chat_id = message["chat"]["id"]
+    user = message.get("from") or {}
+    text = (message.get("text") or "").strip()
+    access = access_for(user)
+    if not access.get("allowed"):
+        tg("sendMessage", {"chat_id": chat_id, "text": "Нет доступа к боту."})
+        return
+
+    if chat_id in _pending_add and access.get("admin") and text not in ("Назад", "Добавить", "Пользователи"):
+        _pending_add.discard(chat_id)
+        added = text.lstrip("@").strip()
+        api("POST", "/users", {"user": added})
+        open_users(chat_id, added)
+        return
+
+    if text in ("/start", "Назад"):
+        _pending_add.discard(chat_id)
+        open_main(chat_id, access)
+        return
+    if text == "Показатели" and access.get("metrics"):
+        open_metrics(chat_id, access)
+        return
+    if text == "Обновить" and access.get("metrics"):
+        open_metrics(chat_id, access, refresh=True)
+        return
+    if text == "События" and access.get("events"):
+        open_events(chat_id, access)
+        return
+    if text == "Предыдущие 7 дней" and access.get("events"):
+        open_events(chat_id, access, more=True)
+        return
+    if text == "Календарь" and access.get("calendar"):
+        open_calendar(chat_id)
+        return
+    if text == "Пользователи" and access.get("admin"):
+        open_users(chat_id)
+        return
+    if text == "Добавить" and access.get("admin"):
+        _pending_add.add(chat_id)
+        show_menu(chat_id, "users", "Пришлите username, можно с @ в начале, или числовой id пользователя.", section_keyboard(["Добавить"]))
+        return
+    open_main(chat_id, access)
+
+
+def handle_callback(callback):
+    message = callback.get("message") or {}
+    chat_id = message.get("chat", {}).get("id")
+    user = callback.get("from") or {}
+    data = callback.get("data") or ""
+    access = access_for(user)
+    tg("answerCallbackQuery", {"callback_query_id": callback.get("id")})
+    if not access.get("allowed") or chat_id is None:
+        return
+    if data == "noop":
+        return
+    if data.startswith("cal:") and access.get("calendar"):
+        _, stamp, action = data.split(":")
+        year, month = [int(part) for part in stamp.split("-")]
+        if action == "prev":
+            month -= 1
+            if month == 0:
+                month = 12
+                year -= 1
+        elif action == "next":
+            month += 1
+            if month == 13:
+                month = 1
+                year += 1
+        open_calendar(chat_id, year, month)
+        return
+    if data.startswith("day:") and access.get("calendar"):
+        day = data.split(":", 1)[1]
+        info = api("GET", "/calendar?day=" + day)
+        pretty = datetime.strptime(day, "%Y-%m-%d")
+        summary = "%s\nСвет за сутки: %s" % (pretty.strftime("%d.%m.%Y"), info.get("text") or "—")
+        open_calendar(chat_id, pretty.year, pretty.month, pretty.day, summary)
+        return
+    if not access.get("admin"):
+        return
+    if data == "users":
+        open_users(chat_id)
+        return
+    if data.startswith("user:"):
+        user_id = data.split(":", 1)[1]
+        show_menu(
+            chat_id,
+            "users",
+            "Пользователь %s" % user_id,
+            section_keyboard(["Добавить"]),
+            inline=user_markup(user_id),
+            edit=True,
+        )
+        return
+    if data.startswith("tog:"):
+        _, user_id, field = data.split(":")
+        api("POST", "/users/toggle", {"id": int(user_id), "field": field})
+        show_menu(
+            chat_id,
+            "users",
+            "Пользователь %s" % user_id,
+            section_keyboard(["Добавить"]),
+            inline=user_markup(user_id),
+            edit=True,
+        )
+        return
+    if data.startswith("del:"):
+        user_id = int(data.split(":", 1)[1])
+        api("POST", "/users/delete", {"id": user_id})
+        open_users(chat_id)
+
+
+def loop():
+    global _offset
+    while True:
+        try:
+            updates = tg("getUpdates", {"timeout": 25, "offset": _offset})
+            for item in updates.get("result") or []:
+                _offset = int(item["update_id"]) + 1
+                if "message" in item:
+                    handle_text(item["message"])
+                elif "callback_query" in item:
+                    handle_callback(item["callback_query"])
+        except Exception as exc:
+            print("bot error", exc, flush=True)
+            time.sleep(3)
+
+
+if __name__ == "__main__":
+    if not BOT:
+        print("BOT_TOKEN is empty", flush=True)
+        while True:
+            time.sleep(60)
+    loop()

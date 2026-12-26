@@ -1,0 +1,12 @@
+services:
+  light-history:
+    image: python:3.12-slim
+    container_name: light-history
+    restart: unless-stopped
+    environment:
+      TZ: Europe/Kyiv
+    ports:
+      - "8787:8787"
+    volumes:
+      - /opt/light-history:/opt/light-history
+    command: ["python", "/opt/light-history/server.py"]
