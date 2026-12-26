@@ -17,10 +17,10 @@
 3. Распакуйте архив в любую папку, например на Рабочий стол.
 4. Откройте эту папку и дважды нажмите `build.bat`.
 5. Если появится ошибка, установите [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) и снова запустите `build.bat`.
-6. В папке появится `InvertorMonitor.exe`. Запустите его.
+6. В папке появится `InvertorMonitor.exe`, а на рабочем столе ярлык **Инвертор**. Запустите виджет ярлыком или файлом.
 7. Введите email и пароль AEC и нажмите вход.
 
-Готово. Окно можно свернуть в трей возле часов.
+Готово. При первом запуске виджет сам добавится в автозагрузку Windows. После перезагрузки компьютера он появится в том же месте и в том же виде: полном или уменьшенном. Уменьшенную плашку можно растянуть за края. Окно можно свернуть в трей возле часов.
 
 Без сервера история света хранится только на этом компьютере и только пока он включён.
 
@@ -60,10 +60,10 @@
 3. Розпакуйте архів у будь-яку папку, наприклад на Робочий стіл.
 4. Відкрийте цю папку і двічі натисніть `build.bat`.
 5. Якщо з'явиться помилка, встановіть [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) і знову запустіть `build.bat`.
-6. У папці з'явиться `InvertorMonitor.exe`. Запустіть його.
+6. У папці з'явиться `InvertorMonitor.exe`, а на робочому столі ярлик **Інвертор**. Запустіть віджет ярликом або файлом.
 7. Введіть email і пароль AEC і натисніть вхід.
 
-Готово. Вікно можна згорнути в трей біля годинника.
+Готово. Під час першого запуску віджет сам додасться в автозавантаження Windows. Після перезавантаження комп'ютера він з'явиться на тому самому місці і в тому самому вигляді: повному або зменшеному. Зменшену плашку можна розтягнути за краї. Вікно можна згорнути в трей біля годинника.
 
 Без сервера історія світла зберігається лише на цьому комп'ютері і лише поки він увімкнений.
 
@@ -103,10 +103,10 @@
 3. Unzip the archive into any folder, for example the Desktop.
 4. Open that folder and double-click `build.bat`.
 5. If you see an error, install [.NET Framework 4.8](https://dotnet.microsoft.com/download/dotnet-framework/net48) and run `build.bat` again.
-6. The folder will contain `InvertorMonitor.exe`. Start it.
+6. The folder will contain `InvertorMonitor.exe`, and the Desktop will get an **Инвертор** shortcut. Start the widget from the shortcut or the file.
 7. Enter the AEC email and password and sign in.
 
-Done. You can minimize the window to the tray near the clock.
+Done. On the first launch the widget adds itself to Windows startup. After a reboot it returns to the same place and the same full or compact size. Drag the edges of the compact plaque to resize it. You can minimize the window to the tray near the clock.
 
 Without a server, light history is stored only on this computer and only while it is on.
 

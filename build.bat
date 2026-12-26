@@ -2,7 +2,12 @@
 setlocal
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
-"%CSC%" /nologo /target:winexe /optimize+ /out:"%~dp0InvertorMonitor.exe" ^
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0make-icon.ps1"
+if errorlevel 1 (
+  echo Icon build failed.
+  exit /b 1
+)
+"%CSC%" /nologo /target:winexe /optimize+ /win32icon:"%~dp0logo.ico" /out:"%~dp0InvertorMonitor.exe" ^
   /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
   /r:System.Web.Extensions.dll /r:System.Security.dll ^
   /r:System.Runtime.dll ^
@@ -17,6 +22,11 @@ if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
   "%~dp0src\LightHistory.cs" "%~dp0src\CalendarPopup.cs" "%~dp0src\LightStore.cs"
 if errorlevel 1 (
   echo Build failed.
+  exit /b 1
+)
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0make-shortcut.ps1"
+if errorlevel 1 (
+  echo Shortcut creation failed.
   exit /b 1
 )
 echo Built InvertorMonitor.exe

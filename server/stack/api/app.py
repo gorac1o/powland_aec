@@ -77,7 +77,8 @@ def init_db():
             CREATE TABLE IF NOT EXISTS bot_state (
                 chat_id BIGINT PRIMARY KEY,
                 menu TEXT,
-                message_id BIGINT
+                message_id BIGINT,
+                inline_message_id BIGINT
             )
             """
         )
@@ -98,6 +99,7 @@ def init_db():
             )
             """
         )
+        conn.execute("ALTER TABLE bot_state ADD COLUMN IF NOT EXISTS inline_message_id BIGINT")
         conn.commit()
     migrate_sqlite()
 
@@ -634,13 +636,13 @@ class Handler(BaseHTTPRequestHandler):
             chat_id = int((query.get("chat_id") or ["0"])[0])
             with db() as conn:
                 row = conn.execute(
-                    "SELECT menu, message_id FROM bot_state WHERE chat_id = %s",
+                    "SELECT menu, message_id, inline_message_id FROM bot_state WHERE chat_id = %s",
                     (chat_id,),
                 ).fetchone()
             if not row:
                 self.send_json(200, {})
                 return
-            self.send_json(200, {"menu": row[0], "message_id": row[1]})
+            self.send_json(200, {"menu": row[0], "message_id": row[1], "inline_message_id": row[2]})
             return
         self.send_json(404, {"error": "not found"})
 
@@ -734,11 +736,19 @@ class Handler(BaseHTTPRequestHandler):
             with db() as conn:
                 conn.execute(
                     """
-                    INSERT INTO bot_state(chat_id, menu, message_id)
-                    VALUES (%s, %s, %s)
-                    ON CONFLICT (chat_id) DO UPDATE SET menu = EXCLUDED.menu, message_id = EXCLUDED.message_id
+                    INSERT INTO bot_state(chat_id, menu, message_id, inline_message_id)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (chat_id) DO UPDATE SET
+                        menu = EXCLUDED.menu,
+                        message_id = EXCLUDED.message_id,
+                        inline_message_id = EXCLUDED.inline_message_id
                     """,
-                    (int(body.get("chat_id")), body.get("menu"), body.get("message_id")),
+                    (
+                        int(body.get("chat_id")),
+                        body.get("menu"),
+                        body.get("message_id"),
+                        body.get("inline_message_id"),
+                    ),
                 )
                 conn.commit()
             self.send_json(200, {"ok": True})

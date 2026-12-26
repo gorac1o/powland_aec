@@ -23,6 +23,19 @@ _pending_add = set()
 _event_weeks = {}
 _calendar_month = {}
 _bot_username = ""
+_inline_ids = {}
+MENU_BUTTONS = {
+    "/start",
+    "Назад",
+    "Показатели",
+    "Обновить",
+    "События",
+    "Предыдущие 7 дней",
+    "Календарь",
+    "Пользователи",
+    "Добавить",
+    "Нет доступа",
+}
 
 
 def api(method, path, body=None):
@@ -106,6 +119,44 @@ def fmt_num(value, unit):
     return text + " " + unit
 
 
+def hour_word(value):
+    n = abs(int(value)) % 100
+    n1 = n % 10
+    if 10 < n < 20:
+        return "часов"
+    if n1 == 1:
+        return "час"
+    if 2 <= n1 <= 4:
+        return "часа"
+    return "часов"
+
+
+def minute_word(value):
+    n = abs(int(value)) % 100
+    n1 = n % 10
+    if 10 < n < 20:
+        return "минут"
+    if n1 == 1:
+        return "минута"
+    if 2 <= n1 <= 4:
+        return "минуты"
+    return "минут"
+
+
+def today_light_text():
+    try:
+        info = api("GET", "/calendar?day=" + datetime.now().strftime("%Y-%m-%d"))
+        minutes = info.get("minutes")
+        if minutes is None:
+            return "—"
+        minutes = int(minutes)
+        hours = minutes // 60
+        mins = minutes % 60
+        return "%d %s %d %s" % (hours, hour_word(hours), mins, minute_word(mins))
+    except Exception:
+        return "—"
+
+
 def metrics_text():
     data = api("GET", "/metrics")
     grid = data.get("grid")
@@ -121,6 +172,8 @@ def metrics_text():
         "Разряд: %s" % fmt_num(data.get("discharge"), "Вт"),
         "Сеть: %s" % fmt_num(data.get("gridVoltage"), "В"),
         "Общ. нагрузка: %s" % fmt_num(data.get("purchase"), "Вт"),
+        "",
+        "Электричество было сегодня %s" % today_light_text(),
     ]
     return "\n".join(lines)
 
@@ -150,8 +203,10 @@ def events_text(chat_id):
             lines.append("За последние 7 дней событий нет.")
         for item in events:
             at = datetime.strptime(item["at"], "%Y-%m-%d %H:%M:%S")
-            title = "Есть свет" if int(item["state"]) == 1 else "Нет света"
-            lines.append("%s - %s  %s" % (at.strftime("%H:%M"), at.strftime("%d.%m"), title))
+            on = int(item["state"]) == 1
+            title = "Есть свет" if on else "Нет света"
+            mark = "🟢" if on else "🔴"
+            lines.append("%s %s - %s  %s" % (mark, at.strftime("%d.%m"), at.strftime("%H:%M"), title))
         if week == weeks - 1:
             has_older = bool(page.get("hasOlder"))
     return "\n".join(lines), has_older
@@ -225,11 +280,23 @@ def user_markup(user_id):
 
 
 def remember(chat_id, menu, message_id):
-    api("POST", "/bot-state", {"chat_id": chat_id, "menu": menu, "message_id": message_id})
+    api(
+        "POST",
+        "/bot-state",
+        {
+            "chat_id": chat_id,
+            "menu": menu,
+            "message_id": message_id,
+            "inline_message_id": _inline_ids.get(chat_id),
+        },
+    )
 
 
 def last_state(chat_id):
-    return api("GET", "/bot-state?chat_id=%s" % chat_id)
+    state = api("GET", "/bot-state?chat_id=%s" % chat_id)
+    if chat_id not in _inline_ids and state.get("inline_message_id"):
+        _inline_ids[chat_id] = state.get("inline_message_id")
+    return state
 
 
 def delete_message(chat_id, message_id):
@@ -244,6 +311,24 @@ def delete_message(chat_id, message_id):
         pass
 
 
+def delete_user_message(message):
+    chat_id = (message.get("chat") or {}).get("id")
+    message_id = message.get("message_id")
+    if chat_id is None or not message_id:
+        return
+    try:
+        tg("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+    except Exception:
+        pass
+
+
+def delete_inline(chat_id):
+    if chat_id not in _inline_ids:
+        last_state(chat_id)
+    message_id = _inline_ids.pop(chat_id, None)
+    delete_message(chat_id, message_id)
+
+
 def bot_link():
     global _bot_username
     if not _bot_username:
@@ -255,13 +340,12 @@ def bot_link():
 
 
 def show_menu(chat_id, menu, text, keyboard, inline=None, edit=False, parse_mode=None):
+    if inline is not None:
+        show_split_menu(chat_id, menu, text, keyboard, inline, edit=edit, parse_mode=parse_mode)
+        return
+    delete_inline(chat_id)
     state = last_state(chat_id)
     same = state.get("menu") == menu and state.get("message_id")
-    payload = {
-        "chat_id": chat_id,
-        "text": text,
-        "reply_markup": inline if inline is not None else keyboard,
-    }
     if edit and same:
         edit_payload = {
             "chat_id": chat_id,
@@ -270,8 +354,6 @@ def show_menu(chat_id, menu, text, keyboard, inline=None, edit=False, parse_mode
         }
         if parse_mode:
             edit_payload["parse_mode"] = parse_mode
-        if inline is not None:
-            edit_payload["reply_markup"] = inline
         try:
             tg("editMessageText", edit_payload)
             remember(chat_id, menu, state["message_id"])
@@ -284,22 +366,64 @@ def show_menu(chat_id, menu, text, keyboard, inline=None, edit=False, parse_mode
             replacement = {"chat_id": chat_id, "text": text}
             if parse_mode:
                 replacement["parse_mode"] = parse_mode
+            if keyboard is not None:
+                replacement["reply_markup"] = keyboard
             sent = tg("sendMessage", replacement)
             message_id = ((sent or {}).get("result") or {}).get("message_id")
             delete_message(chat_id, state["message_id"])
             remember(chat_id, menu, message_id)
             return
-    if state.get("message_id") and state.get("menu") != menu:
+    if state.get("message_id"):
         delete_message(chat_id, state["message_id"])
     send_payload = {"chat_id": chat_id, "text": text}
     if parse_mode:
         send_payload["parse_mode"] = parse_mode
-    if inline is not None:
-        send_payload["reply_markup"] = inline
-    elif keyboard is not None:
+    if keyboard is not None:
         send_payload["reply_markup"] = keyboard
     sent = tg("sendMessage", send_payload)
     message_id = ((sent or {}).get("result") or {}).get("message_id")
+    remember(chat_id, menu, message_id)
+
+
+def show_split_menu(chat_id, menu, text, keyboard, inline, edit=False, parse_mode=None):
+    state = last_state(chat_id)
+    same = (
+        state.get("menu") == menu
+        and state.get("message_id")
+        and _inline_ids.get(chat_id)
+    )
+    if edit and same:
+        edit_payload = {
+            "chat_id": chat_id,
+            "message_id": _inline_ids[chat_id],
+            "text": text,
+            "reply_markup": inline,
+        }
+        if parse_mode:
+            edit_payload["parse_mode"] = parse_mode
+        try:
+            tg("editMessageText", edit_payload)
+            remember(chat_id, menu, state["message_id"])
+            return
+        except Exception as exc:
+            if "message is not modified" in str(exc).lower():
+                remember(chat_id, menu, state["message_id"])
+                return
+    if state.get("message_id"):
+        delete_message(chat_id, state["message_id"])
+    delete_inline(chat_id)
+    keyboard_payload = {
+        "chat_id": chat_id,
+        "text": "Календарь" if menu == "calendar" else "Пользователи",
+        "reply_markup": keyboard,
+    }
+    sent = tg("sendMessage", keyboard_payload)
+    message_id = ((sent or {}).get("result") or {}).get("message_id")
+    inline_payload = {"chat_id": chat_id, "text": text, "reply_markup": inline}
+    if parse_mode:
+        inline_payload["parse_mode"] = parse_mode
+    inline_sent = tg("sendMessage", inline_payload)
+    _inline_ids[chat_id] = ((inline_sent or {}).get("result") or {}).get("message_id")
     remember(chat_id, menu, message_id)
 
 
@@ -335,13 +459,14 @@ def open_calendar(chat_id, year=None, month=None, selected=None, summary=None):
     text = "Календарь отключений\nВыберите день."
     if summary:
         text = summary
+    state = last_state(chat_id)
     show_menu(
         chat_id,
         "calendar",
         text,
         section_keyboard(),
         inline=calendar_markup(year, month, selected),
-        edit=True if _calendar_month.get(chat_id) else False,
+        edit=state.get("menu") == "calendar",
     )
 
 
@@ -371,6 +496,8 @@ def handle_text(message):
     chat_id = message["chat"]["id"]
     user = message.get("from") or {}
     text = (message.get("text") or "").strip()
+    if text in MENU_BUTTONS or text.startswith("/start"):
+        delete_user_message(message)
     access = access_for(user)
     if not access.get("allowed"):
         tg("sendMessage", {"chat_id": chat_id, "text": "Нет доступа к боту."})
@@ -378,6 +505,7 @@ def handle_text(message):
 
     if chat_id in _pending_add and access.get("admin") and text not in ("Назад", "Добавить", "Пользователи"):
         _pending_add.discard(chat_id)
+        delete_user_message(message)
         added = text.lstrip("@").strip()
         api("POST", "/users", {"user": added})
         open_users(chat_id, added)

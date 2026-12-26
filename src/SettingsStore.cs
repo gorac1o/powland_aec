@@ -14,12 +14,18 @@ namespace InvertorMonitor
         public string PlantId = "";
         public int PollSeconds = 3;
         public bool Notifications = true;
-        public bool StartWithWindows = false;
+        public bool StartWithWindows = true;
         public bool StartMinimized = false;
         public bool RememberPassword = true;
         public bool ShowServiceTabs = false;
         public string ServerUrl = "";
         public string ServerToken = "";
+        public bool HasWindowState = false;
+        public int WindowX = 0;
+        public int WindowY = 0;
+        public bool Compact = false;
+        public int CompactWidth = 368;
+        public int CompactHeight = 46;
     }
 
     internal static class SettingsStore
@@ -46,12 +52,18 @@ namespace InvertorMonitor
                 s.PlantId = JsonUtil.GetString(dict, "plantId") ?? "";
                 s.PollSeconds = 3;
                 s.Notifications = GetBool(dict, "notifications", true);
-                s.StartWithWindows = GetBool(dict, "startWithWindows", false);
+                s.StartWithWindows = GetBool(dict, "startWithWindows", true);
                 s.StartMinimized = GetBool(dict, "startMinimized", false);
                 s.RememberPassword = GetBool(dict, "rememberPassword", true);
                 s.ShowServiceTabs = GetBool(dict, "showServiceTabs", false);
                 s.ServerUrl = JsonUtil.GetString(dict, "serverUrl") ?? "";
                 s.ServerToken = JsonUtil.GetString(dict, "serverToken") ?? "";
+                s.HasWindowState = GetBool(dict, "hasWindowState", false);
+                s.WindowX = JsonUtil.GetInt(dict, "windowX", 0);
+                s.WindowY = JsonUtil.GetInt(dict, "windowY", 0);
+                s.Compact = GetBool(dict, "compact", false);
+                s.CompactWidth = JsonUtil.GetInt(dict, "compactWidth", 368);
+                s.CompactHeight = JsonUtil.GetInt(dict, "compactHeight", 46);
                 string protectedPassword = JsonUtil.GetString(dict, "passwordProtected");
                 if (!string.IsNullOrEmpty(protectedPassword))
                     s.Password = Unprotect(protectedPassword);
@@ -76,9 +88,25 @@ namespace InvertorMonitor
             dict["showServiceTabs"] = s.ShowServiceTabs;
             dict["serverUrl"] = s.ServerUrl ?? "";
             dict["serverToken"] = s.ServerToken ?? "";
+            dict["hasWindowState"] = s.HasWindowState;
+            dict["windowX"] = s.WindowX;
+            dict["windowY"] = s.WindowY;
+            dict["compact"] = s.Compact;
+            dict["compactWidth"] = s.CompactWidth;
+            dict["compactHeight"] = s.CompactHeight;
             dict["passwordProtected"] = s.RememberPassword ? Protect(s.Password ?? "") : "";
             File.WriteAllText(FilePath, JsonUtil.Serialize(dict), Encoding.UTF8);
             ApplyAutostart(s.StartWithWindows);
+        }
+
+        public static bool IsFirstRun()
+        {
+            return !File.Exists(FilePath);
+        }
+
+        public static void RefreshAutostart(bool enabled)
+        {
+            ApplyAutostart(enabled);
         }
 
         public static void AppendLog(string line)
@@ -118,6 +146,21 @@ namespace InvertorMonitor
                     else if (key.GetValue("InvertorMonitor") != null)
                         key.DeleteValue("InvertorMonitor", false);
                 }
+                using (RegistryKey approved = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true))
+                {
+                    if (approved != null && !enabled && approved.GetValue("InvertorMonitor") != null)
+                        approved.DeleteValue("InvertorMonitor", false);
+                }
+                string startupLink = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+                    "InvertorMonitor.lnk");
+                if (!enabled && File.Exists(startupLink))
+                    File.Delete(startupLink);
+                string startupLinkRu = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.Startup),
+                    "Инвертор.lnk");
+                if (!enabled && File.Exists(startupLinkRu))
+                    File.Delete(startupLinkRu);
             }
             catch
             {

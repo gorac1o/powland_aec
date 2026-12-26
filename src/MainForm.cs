@@ -22,7 +22,7 @@ namespace InvertorMonitor
         private CheckBox _rememberBox;
         private Label _loginError;
         private Button _loginButton;
-        private Label _statusTitle;
+        private HitLabel _statusTitle;
         private Label _statusHint;
         private PlantItem _currentPlant;
         private Panel _statusCard;
@@ -30,8 +30,18 @@ namespace InvertorMonitor
         private TableLayoutPanel _cardsPanel;
         private Panel _tabsHost;
         private bool _compact;
+        private int _compactWidth = 368;
+        private int _compactHeight = 46;
         private bool _bannerDragged;
         private Point _bannerDown;
+        private bool _restoringWindow;
+        private bool _resizingCompact;
+        private int _resizeHit;
+        private Point _resizeStart;
+        private Rectangle _resizeBounds;
+        private Rectangle _normalBounds;
+        private readonly System.Windows.Forms.Timer _topMostTimer;
+        private readonly System.Windows.Forms.Timer _saveStateTimer;
         private MetricCard _socCard;
         private MetricCard _batVoltCard;
         private MetricCard _batTempCard;
@@ -95,25 +105,32 @@ namespace InvertorMonitor
 
         public MainForm()
         {
+            bool firstRun = SettingsStore.IsFirstRun();
             _settings = SettingsStore.Load();
+            if (firstRun)
+                _settings.StartWithWindows = true;
             LightStore.Configure(_settings.ServerUrl, _settings.ServerToken);
             _settings.PollSeconds = 3;
+            _compact = _settings.Compact;
+            _compactWidth = ClampCompactWidth(_settings.CompactWidth);
+            _compactHeight = ClampCompactHeight(_settings.CompactHeight);
             Text = "Инвертор Powland";
             StartPosition = FormStartPosition.Manual;
             FormBorderStyle = FormBorderStyle.None;
-            MinimumSize = new Size(200, 40);
+            MinimumSize = new Size(160, 36);
             Size = new Size(392, 520);
             BackColor = Bg;
             ForeColor = TextMain;
             Font = new Font("Segoe UI", 9f);
-            Icon = CreateAppIcon(false);
+            Icon = LoadAppIcon();
             DoubleBuffered = true;
             Opacity = 0.90;
             TopMost = true;
             ShowInTaskbar = false;
-            Location = new Point(
-                Screen.PrimaryScreen.WorkingArea.Right - 412,
-                Screen.PrimaryScreen.WorkingArea.Top + 24);
+            RestoreWindowPlacement();
+            SettingsStore.RefreshAutostart(_settings.StartWithWindows);
+            if (firstRun)
+                SettingsStore.Save(_settings);
 
             BuildLogin();
             BuildDashboard();
@@ -121,7 +138,7 @@ namespace InvertorMonitor
             Controls.Add(_loginPanel);
 
             _tray = new NotifyIcon();
-            _tray.Icon = Icon;
+            _tray.Icon = CreateAppIcon(false);
             _tray.Text = "Инвертор: ожидание данных";
             _tray.Visible = true;
             _tray.DoubleClick += delegate { RestoreFromTray(); };
@@ -138,8 +155,35 @@ namespace InvertorMonitor
             Load += OnLoaded;
             FormClosing += OnFormClosing;
             Resize += OnResize;
+            LocationChanged += delegate { RememberNormalBounds(); ScheduleSaveWindowState(); };
+            SizeChanged += delegate { RememberNormalBounds(); ScheduleSaveWindowState(); };
             MouseDown += DragWindow;
+            VisibleChanged += delegate { if (Visible) KeepOnTop(); };
+
+            _topMostTimer = new System.Windows.Forms.Timer();
+            _topMostTimer.Interval = 1000;
+            _topMostTimer.Tick += delegate { KeepOnTop(); };
+            _topMostTimer.Start();
+
+            _saveStateTimer = new System.Windows.Forms.Timer();
+            _saveStateTimer.Interval = 400;
+            _saveStateTimer.Tick += delegate
+            {
+                _saveStateTimer.Stop();
+                SaveWindowState();
+            };
+
             DebugLog.Write("APP start");
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x00000008;
+                return cp;
+            }
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -151,14 +195,136 @@ namespace InvertorMonitor
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
+            if (_compact && _dashPanel != null && _dashPanel.Visible && !_restoringWindow)
+            {
+                _compactWidth = ClampCompactWidth(Width);
+                _compactHeight = ClampCompactHeight(Height);
+            }
             ApplyRoundRegion();
+            UpdateCompactFont();
+        }
+
+        protected override void OnDeactivate(EventArgs e)
+        {
+            base.OnDeactivate(e);
+            KeepOnTop();
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_WINDOWPOSCHANGING = 0x0046;
+            const int WM_NCHITTEST = 0x0084;
+            const int SWP_NOZORDER = 0x0004;
+            if (m.Msg == WM_WINDOWPOSCHANGING)
+            {
+                WINDOWPOS pos = (WINDOWPOS)Marshal.PtrToStructure(m.LParam, typeof(WINDOWPOS));
+                if ((pos.flags & SWP_NOZORDER) == 0)
+                {
+                    pos.hwndInsertAfter = new IntPtr(-1);
+                    Marshal.StructureToPtr(pos, m.LParam, true);
+                }
+            }
+            if (_compact && _dashPanel != null && _dashPanel.Visible && m.Msg == WM_NCHITTEST)
+            {
+                base.WndProc(ref m);
+                int x = (short)((long)m.LParam & 0xFFFF);
+                int y = (short)(((long)m.LParam >> 16) & 0xFFFF);
+                int hit = CompactHitTest(new Point(x, y));
+                if (hit != 1)
+                    m.Result = (IntPtr)hit;
+                return;
+            }
+            const int WM_NCLBUTTONDOWN = 0x00A1;
+            const int WM_MOUSEMOVE = 0x0200;
+            const int WM_LBUTTONUP = 0x0202;
+            if (_compact && _dashPanel != null && _dashPanel.Visible && m.Msg == WM_NCLBUTTONDOWN)
+            {
+                int hit = m.WParam.ToInt32();
+                if (hit >= 10 && hit <= 17)
+                {
+                    BeginCompactResize(hit);
+                    return;
+                }
+            }
+            if (_resizingCompact && m.Msg == WM_MOUSEMOVE)
+            {
+                UpdateCompactResize(Cursor.Position);
+                return;
+            }
+            if (_resizingCompact && m.Msg == WM_LBUTTONUP)
+            {
+                EndCompactResize();
+                return;
+            }
+            base.WndProc(ref m);
+        }
+
+        private void BeginCompactResize(int hit)
+        {
+            _resizingCompact = true;
+            _resizeHit = hit;
+            _resizeStart = Cursor.Position;
+            _resizeBounds = Bounds;
+            Capture = true;
+        }
+
+        private void UpdateCompactResize(Point cursor)
+        {
+            int dx = cursor.X - _resizeStart.X;
+            int dy = cursor.Y - _resizeStart.Y;
+            int left = _resizeBounds.Left;
+            int top = _resizeBounds.Top;
+            int right = _resizeBounds.Right;
+            int bottom = _resizeBounds.Bottom;
+            if (_resizeHit == 10 || _resizeHit == 13 || _resizeHit == 16)
+                left += dx;
+            if (_resizeHit == 11 || _resizeHit == 14 || _resizeHit == 17)
+                right += dx;
+            if (_resizeHit == 12 || _resizeHit == 13 || _resizeHit == 14)
+                top += dy;
+            if (_resizeHit == 15 || _resizeHit == 16 || _resizeHit == 17)
+                bottom += dy;
+            int width = ClampCompactWidth(right - left);
+            int height = ClampCompactHeight(bottom - top);
+            if (_resizeHit == 10 || _resizeHit == 13 || _resizeHit == 16)
+                left = right - width;
+            if (_resizeHit == 12 || _resizeHit == 13 || _resizeHit == 14)
+                top = bottom - height;
+            Bounds = new Rectangle(left, top, width, height);
+        }
+
+        private void EndCompactResize()
+        {
+            _resizingCompact = false;
+            Capture = false;
+            SaveWindowState();
+        }
+
+        private int CompactHitTest(Point screenPoint)
+        {
+            Point p = PointToClient(screenPoint);
+            int grip = 10;
+            bool left = p.X <= grip;
+            bool right = p.X >= Width - grip;
+            bool top = p.Y <= grip;
+            bool bottom = p.Y >= Height - grip;
+            if (left && top) return 13;
+            if (right && top) return 14;
+            if (left && bottom) return 16;
+            if (right && bottom) return 17;
+            if (left) return 10;
+            if (right) return 11;
+            if (top) return 12;
+            if (bottom) return 15;
+            return 1;
         }
 
         private void ApplyRoundRegion()
         {
             if (Width <= 0 || Height <= 0)
                 return;
-            using (GraphicsPath path = RoundRect(new Rectangle(0, 0, Width, Height), 18))
+            int radius = Math.Min(18, Math.Max(8, Height / 3));
+            using (GraphicsPath path = RoundRect(new Rectangle(0, 0, Width, Height), radius))
                 Region = new Region(path);
         }
 
@@ -215,7 +381,10 @@ namespace InvertorMonitor
                 _tabsHost.Visible = false;
                 _dashPanel.Padding = new Padding(0);
                 _statusCard.Dock = DockStyle.Fill;
-                newSize = new Size(368, 46);
+                MinimumSize = new Size(24, 24);
+                MaximumSize = Size.Empty;
+                newSize = new Size(ClampCompactWidth(_compactWidth), ClampCompactHeight(_compactHeight));
+                SetCompactHitThrough(true);
             }
             else
             {
@@ -225,10 +394,17 @@ namespace InvertorMonitor
                 _topBar.Visible = true;
                 _cardsPanel.Visible = true;
                 _tabsHost.Visible = true;
+                MinimumSize = new Size(392, 520);
+                MaximumSize = new Size(392, 520);
                 newSize = new Size(392, 520);
+                SetCompactHitThrough(false);
             }
+            _restoringWindow = true;
             Bounds = PlaceOnScreen(oldBounds, newSize);
+            _restoringWindow = false;
             ApplyRoundRegion();
+            UpdateCompactFont();
+            SaveWindowState();
         }
 
         private static Rectangle PlaceOnScreen(Rectangle oldBounds, Size newSize)
@@ -264,6 +440,21 @@ namespace InvertorMonitor
         private static extern bool ReleaseCapture();
 
         [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct WINDOWPOS
+        {
+            public IntPtr hwnd;
+            public IntPtr hwndInsertAfter;
+            public int x;
+            public int y;
+            public int cx;
+            public int cy;
+            public int flags;
+        }
+
+        [DllImport("user32.dll")]
         private static extern int SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
         private void OnLoaded(object sender, EventArgs e)
@@ -271,10 +462,16 @@ namespace InvertorMonitor
             _emailBox.Text = _settings.Email ?? "";
             _passwordBox.Text = _settings.Password ?? "";
             _rememberBox.Checked = _settings.RememberPassword;
+            RememberNormalBounds();
             if (_settings.StartMinimized)
             {
+                SaveWindowState();
                 WindowState = FormWindowState.Minimized;
                 Hide();
+            }
+            else
+            {
+                KeepOnTop();
             }
             if (!string.IsNullOrEmpty(_settings.Email) && !string.IsNullOrEmpty(_settings.Password))
                 BeginLogin();
@@ -342,7 +539,7 @@ namespace InvertorMonitor
 
         private void BuildDashboard()
         {
-            _dashPanel = new Panel();
+            _dashPanel = new HitPanel();
             _dashPanel.Dock = DockStyle.Fill;
             _dashPanel.Visible = false;
             _dashPanel.BackColor = Bg;
@@ -381,10 +578,15 @@ namespace InvertorMonitor
             _dashPanel.Controls.Add(_statusCard);
             _statusCard.BringToFront();
 
-            _statusTitle = MakeLabel("Подключение...", 16, FontStyle.Bold, Color.White);
+            _statusTitle = new HitLabel();
+            _statusTitle.Text = "Подключение...";
+            _statusTitle.Font = new Font("Segoe UI", 16, FontStyle.Bold);
+            _statusTitle.ForeColor = Color.White;
+            _statusTitle.BackColor = Color.Transparent;
             _statusTitle.Dock = DockStyle.Fill;
             _statusTitle.TextAlign = ContentAlignment.MiddleCenter;
             _statusTitle.Cursor = Cursors.Hand;
+            _statusTitle.PassHits = true;
             _statusTitle.MouseDown += BannerMouseDown;
             _statusTitle.MouseMove += BannerMouseMove;
             _statusTitle.MouseUp += BannerMouseUp;
@@ -513,19 +715,14 @@ namespace InvertorMonitor
 
         private void BuildLightPage(Panel page)
         {
-            _lightValue = MakeLabel("—", 28, FontStyle.Bold, TextMain);
+            _lightValue = MakeLabel("—", 11, FontStyle.Bold, TextMain);
             _lightValue.Location = new Point(12, 10);
-            _lightValue.AutoSize = true;
+            _lightValue.AutoSize = false;
+            _lightValue.Size = new Size(340, 52);
             page.Controls.Add(_lightValue);
 
-            Label caption = MakeLabel("свет за сутки", 9f, FontStyle.Regular, TextMuted);
-            caption.Location = new Point(14, 64);
-            caption.AutoSize = false;
-            caption.Size = new Size(200, 20);
-            page.Controls.Add(caption);
-
             _lightDate = MakeLabel(DateTime.Today.ToString("dd.MM.yyyy"), 9, FontStyle.Regular, TextMain);
-            _lightDate.Location = new Point(14, 88);
+            _lightDate.Location = new Point(14, 70);
             _lightDate.AutoSize = false;
             _lightDate.Size = new Size(200, 20);
             page.Controls.Add(_lightDate);
@@ -595,7 +792,7 @@ namespace InvertorMonitor
                     if (error != null || minutes < 0)
                         _lightValue.Text = "—";
                     else
-                        _lightValue.Text = LightHistory.FormatDuration(minutes);
+                        _lightValue.Text = LightHistory.FormatTodayPhrase(minutes, day);
                 }));
             });
         }
@@ -714,6 +911,7 @@ namespace InvertorMonitor
                     _settings.Email = email;
                     _settings.Password = password;
                     _settings.RememberPassword = _rememberBox.Checked;
+                    CaptureWindowState();
                     SettingsStore.Save(_settings);
                     ShowDashboard(plants);
                 }));
@@ -734,10 +932,13 @@ namespace InvertorMonitor
             {
                 _currentPlant = new PlantItem(_plants[selected]);
                 _settings.PlantId = _currentPlant.Id;
+                CaptureWindowState();
                 SettingsStore.Save(_settings);
             }
             _loginPanel.Visible = false;
             _dashPanel.Visible = true;
+            _compact = _settings.Compact;
+            RestoreWindowPlacement();
             ApplyCompactLayout();
             AcceptButton = null;
             _started = true;
@@ -901,6 +1102,7 @@ namespace InvertorMonitor
             _lastSnap = snap;
             SettingsStore.SaveSnapshot(snap.RawJson);
             SetBanner(snap.Grid, snap.GridTitle, snap.GridSubtitle);
+            UpdateTrayIcon(snap.Grid == GridState.Off);
             _socCard.SetValue(SnapshotBuilder.Format(snap.BatterySoc, "%"));
             _batVoltCard.SetValue(SnapshotBuilder.Format(snap.BatteryVoltage, "В"));
             _batTempCard.SetValue(SnapshotBuilder.Format(snap.BatteryTemp, "°C"));
@@ -1001,8 +1203,7 @@ namespace InvertorMonitor
                 if (_settings.Notifications)
                     ShowToast("Есть свет", text);
             }
-            _tray.Icon = CreateAppIcon(snap.Grid == GridState.Off);
-            Icon = _tray.Icon;
+            UpdateTrayIcon(snap.Grid == GridState.Off);
         }
 
         private void SetBanner(GridState state, string title, string hint)
@@ -1015,6 +1216,13 @@ namespace InvertorMonitor
             else
                 _statusCard.BackColor = Color.FromArgb(36, 48, 64);
             _statusCard.Invalidate();
+            UpdateCompactFont();
+            UpdateTrayIcon(state == GridState.Off);
+        }
+
+        private void UpdateTrayIcon(bool lightOff)
+        {
+            _tray.Icon = CreateAppIcon(lightOff);
         }
 
         private void RecordStartupState(GridState current)
@@ -1121,7 +1329,7 @@ namespace InvertorMonitor
                 {
                     if (ev.At < from || ev.At >= to)
                         continue;
-                    string line = ev.At.ToString("HH:mm") + " - " + ev.At.ToString("dd.MM") + "   " + (ev.On ? "Есть свет" : "Нет света");
+                    string line = ev.At.ToString("dd.MM") + " - " + ev.At.ToString("HH:mm") + "   " + (ev.On ? "Есть свет" : "Нет света");
                     _eventList.Items.Add(new EventRow(false, line, ev.On));
                 }
             }
@@ -1227,6 +1435,7 @@ namespace InvertorMonitor
             _settings.StartMinimized = _minimizedBox.Checked;
             _settings.ShowServiceTabs = _serviceTabsBox.Checked;
             _settings.PollSeconds = 3;
+            CaptureWindowState();
             SettingsStore.Save(_settings);
             ApplyServiceTabs();
         }
@@ -1244,6 +1453,8 @@ namespace InvertorMonitor
             _compact = false;
             ApplyCompactLayout();
             _loginPanel.Visible = true;
+            MaximumSize = new Size(392, 520);
+            MinimumSize = new Size(392, 520);
             Size = new Size(392, 520);
             _loginError.Text = "";
         }
@@ -1251,18 +1462,33 @@ namespace InvertorMonitor
         private void OnResize(object sender, EventArgs e)
         {
             if (WindowState == FormWindowState.Minimized)
+            {
+                SaveWindowState();
                 Hide();
+            }
+            else
+            {
+                RememberNormalBounds();
+            }
         }
 
         private void RestoreFromTray()
         {
             Show();
             WindowState = FormWindowState.Normal;
+            if (_normalBounds.Width > 0 && _normalBounds.Height > 0)
+            {
+                _restoringWindow = true;
+                Bounds = _normalBounds;
+                _restoringWindow = false;
+            }
+            KeepOnTop();
             Activate();
         }
 
         private void OnFormClosing(object sender, FormClosingEventArgs e)
         {
+            SaveWindowState();
             if (!_allowClose && e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
@@ -1271,8 +1497,151 @@ namespace InvertorMonitor
                 return;
             }
             _pollTimer.Stop();
+            _topMostTimer.Stop();
+            _saveStateTimer.Stop();
             _tray.Visible = false;
             _tray.Dispose();
+        }
+
+        private void RestoreWindowPlacement()
+        {
+            _restoringWindow = true;
+            bool compactNow = _compact && _dashPanel != null && _dashPanel.Visible;
+            Size startSize = compactNow
+                ? new Size(ClampCompactWidth(_compactWidth), ClampCompactHeight(_compactHeight))
+                : new Size(392, 520);
+            Point start = new Point(
+                Screen.PrimaryScreen.WorkingArea.Right - startSize.Width - 20,
+                Screen.PrimaryScreen.WorkingArea.Top + 24);
+            if (_settings.HasWindowState)
+                start = new Point(_settings.WindowX, _settings.WindowY);
+            Rectangle placed = PlaceOnScreen(new Rectangle(start, startSize), startSize);
+            if (!IsPointOnAnyScreen(new Point(placed.Left + 8, placed.Top + 8)))
+            {
+                placed = PlaceOnScreen(
+                    new Rectangle(
+                        Screen.PrimaryScreen.WorkingArea.Right - startSize.Width - 20,
+                        Screen.PrimaryScreen.WorkingArea.Top + 24,
+                        startSize.Width,
+                        startSize.Height),
+                    startSize);
+            }
+            Bounds = placed;
+            _normalBounds = placed;
+            _restoringWindow = false;
+        }
+
+        private void RememberNormalBounds()
+        {
+            if (_restoringWindow || WindowState != FormWindowState.Normal || !Visible)
+                return;
+            if (Width < 24 || Height < 24)
+                return;
+            _normalBounds = Bounds;
+        }
+
+        private void ScheduleSaveWindowState()
+        {
+            if (_restoringWindow || _saveStateTimer == null)
+                return;
+            _saveStateTimer.Stop();
+            _saveStateTimer.Start();
+        }
+
+        private void SaveWindowState()
+        {
+            if (_restoringWindow)
+                return;
+            CaptureWindowState();
+            SettingsStore.Save(_settings);
+        }
+
+        private void CaptureWindowState()
+        {
+            if (_dashPanel == null || !_dashPanel.Visible)
+                return;
+            RememberNormalBounds();
+            Rectangle bounds = _normalBounds.Width > 0 ? _normalBounds : Bounds;
+            if (bounds.Width < 24 || bounds.Height < 24)
+                return;
+            _settings.HasWindowState = true;
+            _settings.WindowX = bounds.Left;
+            _settings.WindowY = bounds.Top;
+            _settings.Compact = _compact;
+            if (_compact)
+            {
+                _compactWidth = ClampCompactWidth(bounds.Width);
+                _compactHeight = ClampCompactHeight(bounds.Height);
+            }
+            _settings.CompactWidth = _compactWidth;
+            _settings.CompactHeight = _compactHeight;
+        }
+
+        private void KeepOnTop()
+        {
+            if (!IsHandleCreated || !Visible)
+                return;
+            TopMost = true;
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
+
+        private void SetCompactHitThrough(bool enabled)
+        {
+            RoundPanel card = _statusCard as RoundPanel;
+            if (card != null)
+                card.CompactResizeHost = enabled;
+            HitPanel dash = _dashPanel as HitPanel;
+            if (dash != null)
+                dash.CompactResizeHost = enabled;
+            if (_statusTitle != null)
+                _statusTitle.PassHits = true;
+        }
+
+        private void UpdateCompactFont()
+        {
+            if (_statusTitle == null)
+                return;
+            bool compactNow = _compact && _dashPanel != null && _dashPanel.Visible;
+            float size = compactNow ? Math.Max(11f, Math.Min(32f, Height * 0.36f)) : 16f;
+            if (_statusTitle.Font == null || Math.Abs(_statusTitle.Font.Size - size) >= 0.2f)
+            {
+                Font old = _statusTitle.Font;
+                _statusTitle.Font = new Font("Segoe UI", size, FontStyle.Bold);
+                if (old != null)
+                    old.Dispose();
+            }
+            if (!compactNow)
+            {
+                _statusTitle.Visible = true;
+                return;
+            }
+            Size textSize = TextRenderer.MeasureText(_statusTitle.Text ?? "", _statusTitle.Font);
+            _statusTitle.Visible = textSize.Width + 18 <= Width && textSize.Height + 8 <= Height;
+        }
+
+        private static int ClampCompactWidth(int width)
+        {
+            if (width < 24) return 24;
+            if (width > 900) return 900;
+            return width;
+        }
+
+        private static int ClampCompactHeight(int height)
+        {
+            if (height < 24) return 24;
+            if (height > 220) return 220;
+            return height;
+        }
+
+        private static bool IsPointOnAnyScreen(Point point)
+        {
+            Screen[] screens = Screen.AllScreens;
+            for (int i = 0; i < screens.Length; i++)
+            {
+                if (screens[i].WorkingArea.Contains(point))
+                    return true;
+            }
+            return false;
         }
 
         private MetricCard AddCard(TableLayoutPanel table, int col, int row, string caption)
@@ -1412,6 +1781,20 @@ namespace InvertorMonitor
             return text.Length <= 63 ? text : text.Substring(0, 63);
         }
 
+        private static Icon LoadAppIcon()
+        {
+            try
+            {
+                Icon extracted = Icon.ExtractAssociatedIcon(System.Windows.Forms.Application.ExecutablePath);
+                if (extracted != null)
+                    return extracted;
+            }
+            catch
+            {
+            }
+            return CreateAppIcon(false);
+        }
+
         private static Icon CreateAppIcon(bool alert)
         {
             Bitmap bmp = new Bitmap(32, 32);
@@ -1419,7 +1802,8 @@ namespace InvertorMonitor
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 g.Clear(Color.Transparent);
-                using (Brush b = new SolidBrush(alert ? Warn : Accent))
+                Color color = alert ? Color.FromArgb(196, 108, 28) : Accent;
+                using (Brush b = new SolidBrush(color))
                     g.FillEllipse(b, 2, 2, 28, 28);
             }
             return Icon.FromHandle(bmp.GetHicon());
@@ -1440,11 +1824,77 @@ namespace InvertorMonitor
             }
         }
 
+        private sealed class HitPanel : Panel
+        {
+            public bool CompactResizeHost;
+
+            protected override void WndProc(ref Message m)
+            {
+                if (CompactResizeHost && m.Msg == 0x0084)
+                {
+                    Form form = FindForm();
+                    if (form != null)
+                    {
+                        int x = (short)((long)m.LParam & 0xFFFF);
+                        int y = (short)(((long)m.LParam >> 16) & 0xFFFF);
+                        Point p = form.PointToClient(new Point(x, y));
+                        int grip = 10;
+                        bool edge = p.X <= grip || p.Y <= grip || p.X >= form.Width - grip || p.Y >= form.Height - grip;
+                        if (edge)
+                        {
+                            m.Result = (IntPtr)(-1);
+                            return;
+                        }
+                    }
+                }
+                base.WndProc(ref m);
+            }
+        }
+
+        private sealed class HitLabel : Label
+        {
+            public bool PassHits;
+
+            protected override void WndProc(ref Message m)
+            {
+                if (PassHits && m.Msg == 0x0084)
+                {
+                    m.Result = (IntPtr)(-1);
+                    return;
+                }
+                base.WndProc(ref m);
+            }
+        }
+
         private sealed class RoundPanel : Panel
         {
+            public bool CompactResizeHost;
+
             public RoundPanel()
             {
                 DoubleBuffered = true;
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (CompactResizeHost && m.Msg == 0x0084)
+                {
+                    Form form = FindForm();
+                    if (form != null)
+                    {
+                        int x = (short)((long)m.LParam & 0xFFFF);
+                        int y = (short)(((long)m.LParam >> 16) & 0xFFFF);
+                        Point p = form.PointToClient(new Point(x, y));
+                        int grip = 10;
+                        bool edge = p.X <= grip || p.Y <= grip || p.X >= form.Width - grip || p.Y >= form.Height - grip;
+                        if (edge)
+                        {
+                            m.Result = (IntPtr)(-1);
+                            return;
+                        }
+                    }
+                }
+                base.WndProc(ref m);
             }
 
             protected override void OnPaint(PaintEventArgs e)
