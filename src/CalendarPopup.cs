@@ -108,9 +108,9 @@ namespace InvertorMonitor
         private void BuildDays()
         {
             _grid.Controls.Clear();
-            _title.Text = Capitalize(_month.ToString("MMMM yyyy"));
+            _title.Text = Lang.MonthYear(_month);
 
-            string[] names = { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" };
+            string[] names = Lang.Weekdays();
             for (int i = 0; i < 7; i++)
             {
                 Label head = new Label();
@@ -152,7 +152,7 @@ namespace InvertorMonitor
             _grid.Controls.Clear();
             _title.Text = _month.Year.ToString();
 
-            string[] names = { "Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек" };
+            string[] names = Lang.MonthsShort();
             for (int i = 0; i < 12; i++)
             {
                 int col = i % 3;

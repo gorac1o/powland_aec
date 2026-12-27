@@ -100,6 +100,7 @@ def init_db():
             """
         )
         conn.execute("ALTER TABLE bot_state ADD COLUMN IF NOT EXISTS inline_message_id BIGINT")
+        conn.execute("ALTER TABLE bot_state ADD COLUMN IF NOT EXISTS language TEXT")
         conn.commit()
     migrate_sqlite()
 
@@ -434,8 +435,24 @@ def telegram(method, payload):
         return None
 
 
+def alert_text(state, language):
+    code = language if language in ("en", "ru", "uk") else "en"
+    if state == 1:
+        label = {"en": "Power on", "ru": "Есть свет", "uk": "Є світло"}[code]
+        return "🟢 <b>%s</b>" % label
+    label = {"en": "Power off", "ru": "Нет света", "uk": "Немає світла"}[code]
+    return "🔴 <b>%s</b>" % label
+
+
+def chat_language(chat_id):
+    with db() as conn:
+        row = conn.execute("SELECT language FROM bot_state WHERE chat_id = %s", (chat_id,)).fetchone()
+    if row and row[0] in ("en", "ru", "uk"):
+        return row[0]
+    return "en"
+
+
 def notify_users(state):
-    text = "🟢 <b>Есть свет</b>" if state == 1 else "🔴 <b>Нет света</b>"
     admin_id = env("ADMIN_ID")
     chat_ids = []
     if admin_id:
@@ -446,6 +463,7 @@ def notify_users(state):
         if int(row[0]) not in chat_ids:
             chat_ids.append(int(row[0]))
     for chat_id in chat_ids:
+        text = alert_text(state, chat_language(chat_id))
         sent = telegram("sendMessage", {"chat_id": chat_id, "text": text, "parse_mode": "HTML"})
         message_id = ((sent or {}).get("result") or {}).get("message_id")
         if message_id:
@@ -636,13 +654,13 @@ class Handler(BaseHTTPRequestHandler):
             chat_id = int((query.get("chat_id") or ["0"])[0])
             with db() as conn:
                 row = conn.execute(
-                    "SELECT menu, message_id, inline_message_id FROM bot_state WHERE chat_id = %s",
+                    "SELECT menu, message_id, inline_message_id, language FROM bot_state WHERE chat_id = %s",
                     (chat_id,),
                 ).fetchone()
             if not row:
                 self.send_json(200, {})
                 return
-            self.send_json(200, {"menu": row[0], "message_id": row[1], "inline_message_id": row[2]})
+            self.send_json(200, {"menu": row[0], "message_id": row[1], "inline_message_id": row[2], "language": row[3] or ""})
             return
         self.send_json(404, {"error": "not found"})
 
@@ -749,6 +767,23 @@ class Handler(BaseHTTPRequestHandler):
                         body.get("message_id"),
                         body.get("inline_message_id"),
                     ),
+                )
+                conn.commit()
+            self.send_json(200, {"ok": True})
+            return
+        if parsed.path == "/bot-language":
+            chat_id = int(body.get("chat_id"))
+            language = body.get("language") or "en"
+            if language not in ("en", "ru", "uk"):
+                language = "en"
+            with db() as conn:
+                conn.execute(
+                    """
+                    INSERT INTO bot_state(chat_id, language)
+                    VALUES (%s, %s)
+                    ON CONFLICT (chat_id) DO UPDATE SET language = EXCLUDED.language
+                    """,
+                    (chat_id, language),
                 )
                 conn.commit()
             self.send_json(200, {"ok": True})

@@ -12,11 +12,142 @@ TOKEN = os.environ.get("API_TOKEN", "")
 BOT = os.environ.get("BOT_TOKEN", "").strip()
 ADMIN_ID = int(os.environ.get("ADMIN_ID", "0") or "0")
 
-MONTHS = [
-    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
-]
-WEEKDAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
+LANG_CHOICES = {"English": "en", "Русский": "ru", "Українська": "uk"}
+STRINGS = {
+    "en": {
+        "choose": "Choose language",
+        "language": "Language",
+        "metrics": "Metrics",
+        "events": "Events",
+        "calendar": "Calendar",
+        "users": "Users",
+        "back": "Back",
+        "refresh": "Refresh",
+        "older": "Previous 7 days",
+        "add": "Add",
+        "noAccessBtn": "No access",
+        "noAccess": "No access to the bot.",
+        "main": "Main menu",
+        "on": "Power on",
+        "off": "Power off",
+        "nodata": "No data",
+        "battery": "Battery",
+        "load": "Load",
+        "charge": "Charge",
+        "discharge": "Discharge",
+        "grid": "Grid",
+        "purchase": "Grid load",
+        "powerToday": "Electricity was on today",
+        "noEvents": "No events in the last 7 days.",
+        "pickDay": "Outage calendar\nChoose a day.",
+        "today": "Today",
+        "dayPower": "Electricity on this day",
+        "usersHint": "Users\nTap a user or Add.",
+        "userAdded": "User %s added.\nBot link, tap to copy:\n<code>%s</code>\n\nTap a user or Add.",
+        "askUser": "Send a username, with or without @, or a numeric user id.",
+        "noUsers": "No users yet",
+        "waiting": "@%s (waiting to sign in)",
+        "onFlag": "on",
+        "offFlag": "off",
+        "deleteUser": "Delete user",
+        "toList": "Back to list",
+        "user": "User %s",
+        "v": "V",
+        "w": "W",
+    },
+    "ru": {
+        "choose": "Выберите язык",
+        "language": "Язык",
+        "metrics": "Показатели",
+        "events": "События",
+        "calendar": "Календарь",
+        "users": "Пользователи",
+        "back": "Назад",
+        "refresh": "Обновить",
+        "older": "Предыдущие 7 дней",
+        "add": "Добавить",
+        "noAccessBtn": "Нет доступа",
+        "noAccess": "Нет доступа к боту.",
+        "main": "Главное меню",
+        "on": "Есть свет",
+        "off": "Нет света",
+        "nodata": "Нет данных",
+        "battery": "АКБ",
+        "load": "Нагрузка",
+        "charge": "Заряд",
+        "discharge": "Разряд",
+        "grid": "Сеть",
+        "purchase": "Общ. нагрузка",
+        "powerToday": "Электричество было сегодня",
+        "noEvents": "За последние 7 дней событий нет.",
+        "pickDay": "Календарь отключений\nВыберите день.",
+        "today": "Сегодня",
+        "dayPower": "Электричество в этот день",
+        "usersHint": "Пользователи\nНажмите пользователя или Добавить.",
+        "userAdded": "Пользователь %s добавлен.\nСсылка на бота, нажмите чтобы скопировать:\n<code>%s</code>\n\nНажмите пользователя или Добавить.",
+        "askUser": "Пришлите username, можно с @ в начале, или числовой id пользователя.",
+        "noUsers": "Пользователей пока нет",
+        "waiting": "@%s (ждёт вход)",
+        "onFlag": "вкл.",
+        "offFlag": "выкл.",
+        "deleteUser": "Удалить пользователя",
+        "toList": "К списку",
+        "user": "Пользователь %s",
+        "v": "В",
+        "w": "Вт",
+    },
+    "uk": {
+        "choose": "Оберіть мову",
+        "language": "Мова",
+        "metrics": "Показники",
+        "events": "Події",
+        "calendar": "Календар",
+        "users": "Користувачі",
+        "back": "Назад",
+        "refresh": "Оновити",
+        "older": "Попередні 7 днів",
+        "add": "Додати",
+        "noAccessBtn": "Немає доступу",
+        "noAccess": "Немає доступу до бота.",
+        "main": "Головне меню",
+        "on": "Є світло",
+        "off": "Немає світла",
+        "nodata": "Немає даних",
+        "battery": "АКБ",
+        "load": "Навантаження",
+        "charge": "Заряд",
+        "discharge": "Розряд",
+        "grid": "Мережа",
+        "purchase": "Заг. навантаження",
+        "powerToday": "Електроенергія була сьогодні",
+        "noEvents": "За останні 7 днів подій немає.",
+        "pickDay": "Календар відключень\nОберіть день.",
+        "today": "Сьогодні",
+        "dayPower": "Електроенергія цього дня",
+        "usersHint": "Користувачі\nНатисніть користувача або Додати.",
+        "userAdded": "Користувача %s додано.\nПосилання на бота, натисніть щоб скопіювати:\n<code>%s</code>\n\nНатисніть користувача або Додати.",
+        "askUser": "Надішліть username, можна з @ на початку, або числовий id користувача.",
+        "noUsers": "Користувачів поки немає",
+        "waiting": "@%s (чекає вхід)",
+        "onFlag": "увімк.",
+        "offFlag": "вимк.",
+        "deleteUser": "Видалити користувача",
+        "toList": "До списку",
+        "user": "Користувач %s",
+        "v": "В",
+        "w": "Вт",
+    },
+}
+MONTHS = {
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "ru": ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"],
+    "uk": ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"],
+}
+WEEKDAYS = {
+    "en": ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+    "ru": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"],
+    "uk": ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"],
+}
 
 _offset = 0
 _pending_add = set()
@@ -24,18 +155,51 @@ _event_weeks = {}
 _calendar_month = {}
 _bot_username = ""
 _inline_ids = {}
-MENU_BUTTONS = {
-    "/start",
-    "Назад",
-    "Показатели",
-    "Обновить",
-    "События",
-    "Предыдущие 7 дней",
-    "Календарь",
-    "Пользователи",
-    "Добавить",
-    "Нет доступа",
-}
+_langs = {}
+
+
+def all_button_texts():
+    texts = {"/start", "English", "Русский", "Українська"}
+    for pack in STRINGS.values():
+        for key in ("language", "metrics", "events", "calendar", "users", "back", "refresh", "older", "add", "noAccessBtn"):
+            texts.add(pack[key])
+    return texts
+
+
+MENU_BUTTONS = all_button_texts()
+
+
+def lang_of(chat_id):
+    if chat_id in _langs and _langs[chat_id]:
+        return _langs[chat_id]
+    try:
+        state = api("GET", "/bot-state?chat_id=%s" % chat_id)
+    except Exception:
+        state = {}
+    code = state.get("language") or ""
+    if code not in STRINGS:
+        code = ""
+    _langs[chat_id] = code
+    return code
+
+
+def set_lang(chat_id, code):
+    if code not in STRINGS:
+        code = "en"
+    _langs[chat_id] = code
+    api("POST", "/bot-language", {"chat_id": chat_id, "language": code})
+
+
+def t(chat_id, key):
+    code = lang_of(chat_id) or "en"
+    return STRINGS[code][key]
+
+
+def is_btn(text, key):
+    for pack in STRINGS.values():
+        if text == pack[key]:
+            return True
+    return False
 
 
 def api(method, path, body=None):
@@ -76,32 +240,37 @@ def reply_keyboard(rows):
     }
 
 
-def main_keyboard(access):
+def language_keyboard():
+    return reply_keyboard([["English"], ["Русский"], ["Українська"]])
+
+
+def main_keyboard(chat_id, access):
     row1 = []
     row2 = []
     if access.get("metrics"):
-        row1.append("Показатели")
+        row1.append(t(chat_id, "metrics"))
     if access.get("events"):
-        row1.append("События")
+        row1.append(t(chat_id, "events"))
     if access.get("calendar"):
-        row2.append("Календарь")
+        row2.append(t(chat_id, "calendar"))
     if access.get("admin"):
-        row2.append("Пользователи")
+        row2.append(t(chat_id, "users"))
     rows = []
     if row1:
         rows.append(row1)
     if row2:
         rows.append(row2)
-    if not rows:
-        rows = [["Нет доступа"]]
+    rows.append([t(chat_id, "language")])
+    if not row1 and not row2:
+        rows = [[t(chat_id, "noAccessBtn")], [t(chat_id, "language")]]
     return reply_keyboard(rows)
 
 
-def section_keyboard(extra=None):
+def section_keyboard(chat_id, extra=None):
     rows = []
     if extra:
         rows.append(extra)
-    rows.append(["Назад"])
+    rows.append([t(chat_id, "back")])
     return reply_keyboard(rows)
 
 
@@ -119,9 +288,20 @@ def fmt_num(value, unit):
     return text + " " + unit
 
 
-def hour_word(value):
+def hour_word(chat_id, value):
+    code = lang_of(chat_id) or "en"
     n = abs(int(value)) % 100
     n1 = n % 10
+    if code == "en":
+        return "hour" if int(value) == 1 else "hours"
+    if code == "uk":
+        if 10 < n < 20:
+            return "годин"
+        if n1 == 1:
+            return "година"
+        if 2 <= n1 <= 4:
+            return "години"
+        return "годин"
     if 10 < n < 20:
         return "часов"
     if n1 == 1:
@@ -131,9 +311,20 @@ def hour_word(value):
     return "часов"
 
 
-def minute_word(value):
+def minute_word(chat_id, value):
+    code = lang_of(chat_id) or "en"
     n = abs(int(value)) % 100
     n1 = n % 10
+    if code == "en":
+        return "minute" if int(value) == 1 else "minutes"
+    if code == "uk":
+        if 10 < n < 20:
+            return "хвилин"
+        if n1 == 1:
+            return "хвилина"
+        if 2 <= n1 <= 4:
+            return "хвилини"
+        return "хвилин"
     if 10 < n < 20:
         return "минут"
     if n1 == 1:
@@ -143,7 +334,7 @@ def minute_word(value):
     return "минут"
 
 
-def today_light_text():
+def today_light_text(chat_id):
     try:
         info = api("GET", "/calendar?day=" + datetime.now().strftime("%Y-%m-%d"))
         minutes = info.get("minutes")
@@ -152,28 +343,31 @@ def today_light_text():
         minutes = int(minutes)
         hours = minutes // 60
         mins = minutes % 60
-        return "%d %s %d %s" % (hours, hour_word(hours), mins, minute_word(mins))
+        return "%d %s %d %s" % (hours, hour_word(chat_id, hours), mins, minute_word(chat_id, mins))
     except Exception:
         return "—"
 
 
-def metrics_text():
+def metrics_text(chat_id):
     data = api("GET", "/metrics")
     grid = data.get("grid")
-    title = "Есть свет" if grid == "on" else "Нет света" if grid == "off" else "Нет данных"
+    title = t(chat_id, "on") if grid == "on" else t(chat_id, "off") if grid == "off" else t(chat_id, "nodata")
+    volt = t(chat_id, "v")
+    watt = t(chat_id, "w")
+    bat = t(chat_id, "battery")
     lines = [
         title,
         "",
-        "АКБ: %s" % fmt_num(data.get("soc"), "%"),
-        "АКБ: %s" % fmt_num(data.get("batteryVoltage"), "В"),
-        "АКБ: %s" % fmt_num(data.get("batteryTemp"), "°C"),
-        "Нагрузка: %s" % fmt_num(data.get("load"), "Вт"),
-        "Заряд: %s" % fmt_num(data.get("charge"), "Вт"),
-        "Разряд: %s" % fmt_num(data.get("discharge"), "Вт"),
-        "Сеть: %s" % fmt_num(data.get("gridVoltage"), "В"),
-        "Общ. нагрузка: %s" % fmt_num(data.get("purchase"), "Вт"),
+        "%s: %s" % (bat, fmt_num(data.get("soc"), "%")),
+        "%s: %s" % (bat, fmt_num(data.get("batteryVoltage"), volt)),
+        "%s: %s" % (bat, fmt_num(data.get("batteryTemp"), "°C")),
+        "%s: %s" % (t(chat_id, "load"), fmt_num(data.get("load"), watt)),
+        "%s: %s" % (t(chat_id, "charge"), fmt_num(data.get("charge"), watt)),
+        "%s: %s" % (t(chat_id, "discharge"), fmt_num(data.get("discharge"), watt)),
+        "%s: %s" % (t(chat_id, "grid"), fmt_num(data.get("gridVoltage"), volt)),
+        "%s: %s" % (t(chat_id, "purchase"), fmt_num(data.get("purchase"), watt)),
         "",
-        "Электричество было сегодня %s" % today_light_text(),
+        "%s %s" % (t(chat_id, "powerToday"), today_light_text(chat_id)),
     ]
     return "\n".join(lines)
 
@@ -200,11 +394,11 @@ def events_text(chat_id):
             lines.append("%s – %s" % (start.strftime("%d.%m"), end.strftime("%d.%m")))
         events = page.get("events") or []
         if not events and week == 0:
-            lines.append("За последние 7 дней событий нет.")
+            lines.append(t(chat_id, "noEvents"))
         for item in events:
             at = datetime.strptime(item["at"], "%Y-%m-%d %H:%M:%S")
             on = int(item["state"]) == 1
-            title = "Есть свет" if on else "Нет света"
+            title = t(chat_id, "on") if on else t(chat_id, "off")
             mark = "🟢" if on else "🔴"
             lines.append("%s %s - %s  %s" % (mark, at.strftime("%d.%m"), at.strftime("%H:%M"), title))
         if week == weeks - 1:
@@ -212,7 +406,7 @@ def events_text(chat_id):
     return "\n".join(lines), has_older
 
 
-def calendar_markup(year, month, selected=None):
+def calendar_markup(chat_id, year, month, selected=None):
     first = datetime(year, month, 1)
     start = (first.weekday()) % 7
     if month == 12:
@@ -221,10 +415,10 @@ def calendar_markup(year, month, selected=None):
         days = (datetime(year, month + 1, 1) - timedelta(days=1)).day
     rows = [[
         {"text": "‹", "callback_data": "cal:%04d-%02d:prev" % (year, month)},
-        {"text": "%s %s" % (MONTHS[month - 1], year), "callback_data": "cal:%04d-%02d:stay" % (year, month)},
+        {"text": "%s %s" % (MONTHS[lang_of(chat_id) or "en"][month - 1], year), "callback_data": "cal:%04d-%02d:stay" % (year, month)},
         {"text": "›", "callback_data": "cal:%04d-%02d:next" % (year, month)},
     ]]
-    rows.append([{"text": name, "callback_data": "noop"} for name in WEEKDAYS])
+    rows.append([{"text": name, "callback_data": "noop"} for name in WEEKDAYS[lang_of(chat_id) or "en"]])
     row = []
     for _ in range(start):
         row.append({"text": " ", "callback_data": "noop"})
@@ -240,24 +434,24 @@ def calendar_markup(year, month, selected=None):
         while len(row) < 7:
             row.append({"text": " ", "callback_data": "noop"})
         rows.append(row)
-    rows.append([{"text": "Сегодня", "callback_data": "day:%s" % datetime.now().strftime("%Y-%m-%d")}])
+    rows.append([{"text": t(chat_id, "today"), "callback_data": "day:%s" % datetime.now().strftime("%Y-%m-%d")}])
     return {"inline_keyboard": rows}
 
 
-def users_markup():
+def users_markup(chat_id):
     data = api("GET", "/users")
     rows = []
     for user in data.get("users") or []:
         label = user.get("username") or str(user.get("id"))
         rows.append([{"text": label, "callback_data": "user:%s" % user["id"]}])
     for pending in data.get("pending") or []:
-        rows.append([{"text": "@%s (ждёт вход)" % pending["username"], "callback_data": "noop"}])
+        rows.append([{"text": t(chat_id, "waiting") % pending["username"], "callback_data": "noop"}])
     if not rows:
-        rows.append([{"text": "Пользователей пока нет", "callback_data": "noop"}])
+        rows.append([{"text": t(chat_id, "noUsers"), "callback_data": "noop"}])
     return {"inline_keyboard": rows}
 
 
-def user_markup(user_id):
+def user_markup(chat_id, user_id):
     data = api("GET", "/users")
     current = None
     for user in data.get("users") or []:
@@ -265,16 +459,16 @@ def user_markup(user_id):
             current = user
             break
     if not current:
-        return users_markup()
+        return users_markup(chat_id)
     def flag(name, enabled):
-        return "%s %s" % ("вкл." if enabled else "выкл.", name)
+        return "%s %s" % (t(chat_id, "onFlag") if enabled else t(chat_id, "offFlag"), name)
     return {
         "inline_keyboard": [
-            [{"text": flag("Показатели", current["metrics"]), "callback_data": "tog:%s:metrics" % user_id}],
-            [{"text": flag("События", current["events"]), "callback_data": "tog:%s:events" % user_id}],
-            [{"text": flag("Календарь", current["calendar"]), "callback_data": "tog:%s:calendar" % user_id}],
-            [{"text": "Удалить пользователя", "callback_data": "del:%s" % user_id}],
-            [{"text": "К списку", "callback_data": "users"}],
+            [{"text": flag(t(chat_id, "metrics"), current["metrics"]), "callback_data": "tog:%s:metrics" % user_id}],
+            [{"text": flag(t(chat_id, "events"), current["events"]), "callback_data": "tog:%s:events" % user_id}],
+            [{"text": flag(t(chat_id, "calendar"), current["calendar"]), "callback_data": "tog:%s:calendar" % user_id}],
+            [{"text": t(chat_id, "deleteUser"), "callback_data": "del:%s" % user_id}],
+            [{"text": t(chat_id, "toList"), "callback_data": "users"}],
         ]
     }
 
@@ -414,7 +608,7 @@ def show_split_menu(chat_id, menu, text, keyboard, inline, edit=False, parse_mod
     delete_inline(chat_id)
     keyboard_payload = {
         "chat_id": chat_id,
-        "text": "Календарь" if menu == "calendar" else "Пользователи",
+        "text": t(chat_id, "calendar") if menu == "calendar" else t(chat_id, "users"),
         "reply_markup": keyboard,
     }
     sent = tg("sendMessage", keyboard_payload)
@@ -427,16 +621,21 @@ def show_split_menu(chat_id, menu, text, keyboard, inline, edit=False, parse_mod
     remember(chat_id, menu, message_id)
 
 
+def open_language(chat_id):
+    title = t(chat_id, "choose") if lang_of(chat_id) else STRINGS["en"]["choose"]
+    show_menu(chat_id, "language", title, language_keyboard())
+
+
 def open_main(chat_id, access):
-    show_menu(chat_id, "main", "Главное меню", main_keyboard(access))
+    show_menu(chat_id, "main", t(chat_id, "main"), main_keyboard(chat_id, access))
 
 
 def open_metrics(chat_id, access, refresh=False):
     show_menu(
         chat_id,
         "metrics",
-        metrics_text(),
-        section_keyboard(["Обновить"]),
+        metrics_text(chat_id),
+        section_keyboard(chat_id, [t(chat_id, "refresh")]),
         edit=refresh,
     )
 
@@ -447,8 +646,8 @@ def open_events(chat_id, access, more=False):
     else:
         _event_weeks[chat_id] = 1
     text, has_older = events_text(chat_id)
-    extra = ["Предыдущие 7 дней"] if has_older else None
-    show_menu(chat_id, "events", text, section_keyboard(extra), edit=more)
+    extra = [t(chat_id, "older")] if has_older else None
+    show_menu(chat_id, "events", text, section_keyboard(chat_id, extra), edit=more)
 
 
 def open_calendar(chat_id, year=None, month=None, selected=None, summary=None):
@@ -456,7 +655,7 @@ def open_calendar(chat_id, year=None, month=None, selected=None, summary=None):
     year = year or now.year
     month = month or now.month
     _calendar_month[chat_id] = (year, month)
-    text = "Календарь отключений\nВыберите день."
+    text = t(chat_id, "pickDay")
     if summary:
         text = summary
     state = last_state(chat_id)
@@ -464,30 +663,25 @@ def open_calendar(chat_id, year=None, month=None, selected=None, summary=None):
         chat_id,
         "calendar",
         text,
-        section_keyboard(),
-        inline=calendar_markup(year, month, selected),
+        section_keyboard(chat_id),
+        inline=calendar_markup(chat_id, year, month, selected),
         edit=state.get("menu") == "calendar",
     )
 
 
 def open_users(chat_id, added=None):
-    text = "Пользователи\nНажмите пользователя или Добавить."
+    text = t(chat_id, "usersHint")
     parse_mode = None
     if added:
         link = bot_link()
-        text = (
-            "Пользователь %s добавлен.\n"
-            "Ссылка на бота, нажмите чтобы скопировать:\n"
-            "<code>%s</code>\n\n"
-            "Нажмите пользователя или Добавить."
-        ) % (added.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), link)
+        text = t(chat_id, "userAdded") % (added.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"), link)
         parse_mode = "HTML"
     show_menu(
         chat_id,
         "users",
         text,
-        section_keyboard(["Добавить"]),
-        inline=users_markup(),
+        section_keyboard(chat_id, [t(chat_id, "add")]),
+        inline=users_markup(chat_id),
         parse_mode=parse_mode,
     )
 
@@ -500,10 +694,23 @@ def handle_text(message):
         delete_user_message(message)
     access = access_for(user)
     if not access.get("allowed"):
-        tg("sendMessage", {"chat_id": chat_id, "text": "Нет доступа к боту."})
+        tg("sendMessage", {"chat_id": chat_id, "text": t(chat_id, "noAccess")})
         return
 
-    if chat_id in _pending_add and access.get("admin") and text not in ("Назад", "Добавить", "Пользователи"):
+    if text in LANG_CHOICES:
+        set_lang(chat_id, LANG_CHOICES[text])
+        open_main(chat_id, access)
+        return
+
+    if not lang_of(chat_id) or text == "/start" and not lang_of(chat_id):
+        open_language(chat_id)
+        return
+
+    if is_btn(text, "language"):
+        open_language(chat_id)
+        return
+
+    if chat_id in _pending_add and access.get("admin") and not (is_btn(text, "back") or is_btn(text, "add") or is_btn(text, "users")):
         _pending_add.discard(chat_id)
         delete_user_message(message)
         added = text.lstrip("@").strip()
@@ -511,31 +718,31 @@ def handle_text(message):
         open_users(chat_id, added)
         return
 
-    if text in ("/start", "Назад"):
+    if text == "/start" or is_btn(text, "back"):
         _pending_add.discard(chat_id)
         open_main(chat_id, access)
         return
-    if text == "Показатели" and access.get("metrics"):
+    if is_btn(text, "metrics") and access.get("metrics"):
         open_metrics(chat_id, access)
         return
-    if text == "Обновить" and access.get("metrics"):
+    if is_btn(text, "refresh") and access.get("metrics"):
         open_metrics(chat_id, access, refresh=True)
         return
-    if text == "События" and access.get("events"):
+    if is_btn(text, "events") and access.get("events"):
         open_events(chat_id, access)
         return
-    if text == "Предыдущие 7 дней" and access.get("events"):
+    if is_btn(text, "older") and access.get("events"):
         open_events(chat_id, access, more=True)
         return
-    if text == "Календарь" and access.get("calendar"):
+    if is_btn(text, "calendar") and access.get("calendar"):
         open_calendar(chat_id)
         return
-    if text == "Пользователи" and access.get("admin"):
+    if is_btn(text, "users") and access.get("admin"):
         open_users(chat_id)
         return
-    if text == "Добавить" and access.get("admin"):
+    if is_btn(text, "add") and access.get("admin"):
         _pending_add.add(chat_id)
-        show_menu(chat_id, "users", "Пришлите username, можно с @ в начале, или числовой id пользователя.", section_keyboard(["Добавить"]))
+        show_menu(chat_id, "users", t(chat_id, "askUser"), section_keyboard(chat_id, [t(chat_id, "add")]))
         return
     open_main(chat_id, access)
 
@@ -548,6 +755,9 @@ def handle_callback(callback):
     access = access_for(user)
     tg("answerCallbackQuery", {"callback_query_id": callback.get("id")})
     if not access.get("allowed") or chat_id is None:
+        return
+    if not lang_of(chat_id):
+        open_language(chat_id)
         return
     if data == "noop":
         return
@@ -570,7 +780,7 @@ def handle_callback(callback):
         day = data.split(":", 1)[1]
         info = api("GET", "/calendar?day=" + day)
         pretty = datetime.strptime(day, "%Y-%m-%d")
-        summary = "%s\nСвет за сутки: %s" % (pretty.strftime("%d.%m.%Y"), info.get("text") or "—")
+        summary = "%s\n%s: %s" % (pretty.strftime("%d.%m.%Y"), t(chat_id, "dayPower"), info.get("text") or "—")
         open_calendar(chat_id, pretty.year, pretty.month, pretty.day, summary)
         return
     if not access.get("admin"):
@@ -583,9 +793,9 @@ def handle_callback(callback):
         show_menu(
             chat_id,
             "users",
-            "Пользователь %s" % user_id,
-            section_keyboard(["Добавить"]),
-            inline=user_markup(user_id),
+            t(chat_id, "user") % user_id,
+            section_keyboard(chat_id, [t(chat_id, "add")]),
+            inline=user_markup(chat_id, user_id),
             edit=True,
         )
         return
@@ -595,9 +805,9 @@ def handle_callback(callback):
         show_menu(
             chat_id,
             "users",
-            "Пользователь %s" % user_id,
-            section_keyboard(["Добавить"]),
-            inline=user_markup(user_id),
+            t(chat_id, "user") % user_id,
+            section_keyboard(chat_id, [t(chat_id, "add")]),
+            inline=user_markup(chat_id, user_id),
             edit=True,
         )
         return

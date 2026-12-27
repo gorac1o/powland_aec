@@ -13,6 +13,10 @@ namespace InvertorMonitor
         private readonly AppSettings _settings;
         private readonly CloudClient _cloud = new CloudClient();
         private readonly NotifyIcon _tray;
+        private ContextMenuStrip _trayMenu;
+        private readonly Icon _trayOnIcon;
+        private readonly Icon _trayOffIcon;
+        private bool? _trayLightOff;
         private readonly System.Windows.Forms.Timer _pollTimer;
 
         private Panel _loginPanel;
@@ -77,6 +81,19 @@ namespace InvertorMonitor
         private Panel _settingsPage;
         private Label _lightValue;
         private Label _lightDate;
+        private Panel _langPanel;
+        private Label _langTitle;
+        private Label _loginTitle;
+        private Label _loginHint;
+        private Label _emailCaption;
+        private Label _passwordCaption;
+        private Label _dashTitle;
+        private Label _settingsNote;
+        private Label _languageCaption;
+        private ComboBox _languageBox;
+        private Button _todayBtn;
+        private Button _calendarBtn;
+        private bool _languageUiReady;
         private DateTime _lightDay = DateTime.Today;
         private bool _lightBusy;
         private string _deviceSn = "";
@@ -109,6 +126,7 @@ namespace InvertorMonitor
             _settings = SettingsStore.Load();
             if (firstRun)
                 _settings.StartWithWindows = true;
+            Lang.Set(_settings.Language);
             LightStore.Configure(_settings.ServerUrl, _settings.ServerToken);
             _settings.PollSeconds = 3;
             _compact = _settings.Compact;
@@ -134,19 +152,24 @@ namespace InvertorMonitor
 
             BuildLogin();
             BuildDashboard();
+            BuildLanguagePanel();
             Controls.Add(_dashPanel);
             Controls.Add(_loginPanel);
+            Controls.Add(_langPanel);
 
+            _trayOnIcon = CreateAppIcon(false);
+            _trayOffIcon = CreateAppIcon(true);
             _tray = new NotifyIcon();
-            _tray.Icon = CreateAppIcon(false);
-            _tray.Text = "Инвертор: ожидание данных";
+            _tray.Icon = _trayOnIcon;
+            _tray.Text = Lang.T("trayWait");
             _tray.Visible = true;
             _tray.DoubleClick += delegate { RestoreFromTray(); };
             ContextMenuStrip menu = new ContextMenuStrip();
-            menu.Items.Add("Открыть", null, delegate { RestoreFromTray(); });
-            menu.Items.Add("Проверить уведомление", null, delegate { ShowToast("Проверка уведомлений", "Так будет выглядеть сообщение о свете."); });
-            menu.Items.Add("Выход", null, delegate { _allowClose = true; Close(); });
+            menu.Items.Add(Lang.T("open"), null, delegate { RestoreFromTray(); });
+            menu.Items.Add(Lang.T("testNotify"), null, delegate { ShowToast(Lang.T("testNotifyTitle"), Lang.T("testNotifyText")); });
+            menu.Items.Add(Lang.T("exit"), null, delegate { _allowClose = true; Close(); });
             _tray.ContextMenuStrip = menu;
+            _trayMenu = menu;
 
             _pollTimer = new System.Windows.Forms.Timer();
             _pollTimer.Interval = 3000;
@@ -462,6 +485,12 @@ namespace InvertorMonitor
             _emailBox.Text = _settings.Email ?? "";
             _passwordBox.Text = _settings.Password ?? "";
             _rememberBox.Checked = _settings.RememberPassword;
+            ApplyLanguage();
+            if (!_settings.LanguageChosen)
+            {
+                ShowLanguagePanel();
+                return;
+            }
             RememberNormalBounds();
             if (_settings.StartMinimized)
             {
@@ -475,6 +504,136 @@ namespace InvertorMonitor
             }
             if (!string.IsNullOrEmpty(_settings.Email) && !string.IsNullOrEmpty(_settings.Password))
                 BeginLogin();
+        }
+
+        private void BuildLanguagePanel()
+        {
+            _langPanel = new Panel();
+            _langPanel.Dock = DockStyle.Fill;
+            _langPanel.BackColor = Bg;
+            _langPanel.Visible = false;
+
+            _langTitle = MakeLabel(Lang.T("chooseLanguage"), 16, FontStyle.Bold, TextMain);
+            _langTitle.Location = new Point(36, 120);
+            _langTitle.AutoSize = true;
+            _langPanel.Controls.Add(_langTitle);
+
+            AddLanguageButton("English", "en", 170);
+            AddLanguageButton("Русский", "ru", 220);
+            AddLanguageButton("Українська", "uk", 270);
+        }
+
+        private void AddLanguageButton(string text, string code, int top)
+        {
+            Button button = MakeButton(text, 44, top, 304, 36);
+            button.Click += delegate { ChooseLanguage(code, true); };
+            _langPanel.Controls.Add(button);
+        }
+
+        private void ShowLanguagePanel()
+        {
+            _loginPanel.Visible = false;
+            _dashPanel.Visible = false;
+            _langPanel.Visible = true;
+            _langPanel.BringToFront();
+            MaximumSize = new Size(392, 520);
+            MinimumSize = new Size(392, 520);
+            Size = new Size(392, 520);
+        }
+
+        private void ChooseLanguage(string code, bool continueStartup)
+        {
+            Lang.Set(code);
+            _settings.Language = Lang.Code;
+            _settings.LanguageChosen = true;
+            SettingsStore.Save(_settings);
+            ApplyLanguage();
+            if (!continueStartup)
+            {
+                if (_lastSnap != null)
+                    ApplySnapshot(_lastSnap);
+                if (_lightValue != null && _lightDay != DateTime.MinValue && _started)
+                    LoadLightDay(_lightDay);
+                RebuildEventList();
+                return;
+            }
+            _langPanel.Visible = false;
+            _loginPanel.Visible = true;
+            RememberNormalBounds();
+            if (_settings.StartMinimized)
+            {
+                SaveWindowState();
+                WindowState = FormWindowState.Minimized;
+                Hide();
+            }
+            if (!string.IsNullOrEmpty(_settings.Email) && !string.IsNullOrEmpty(_settings.Password))
+                BeginLogin();
+        }
+
+        private void ApplyLanguage()
+        {
+            if (_loginTitle != null) _loginTitle.Text = Lang.T("loginTitle");
+            if (_loginHint != null) _loginHint.Text = Lang.T("loginHint");
+            if (_emailCaption != null) _emailCaption.Text = Lang.T("email");
+            if (_passwordCaption != null) _passwordCaption.Text = Lang.T("password");
+            if (_rememberBox != null) _rememberBox.Text = Lang.T("remember");
+            if (_loginButton != null) _loginButton.Text = Lang.T("signIn");
+            if (_dashTitle != null) _dashTitle.Text = Lang.T("appTitle");
+            if (_eventsBtn != null) _eventsBtn.Text = Lang.T("events");
+            if (_lightBtn != null) _lightBtn.Text = Lang.T("history");
+            if (_fieldsBtn != null) _fieldsBtn.Text = Lang.T("data");
+            if (_debugBtn != null) _debugBtn.Text = Lang.T("debug");
+            if (_settingsBtn != null) _settingsBtn.Text = Lang.T("settings");
+            if (_moreEventsBtn != null) _moreEventsBtn.Text = Lang.T("moreEvents");
+            if (_todayBtn != null) _todayBtn.Text = Lang.T("today");
+            if (_calendarBtn != null) _calendarBtn.Text = Lang.T("calendar");
+            if (_notifyBox != null) _notifyBox.Text = Lang.T("notify");
+            if (_autostartBox != null) _autostartBox.Text = Lang.T("autostart");
+            if (_minimizedBox != null) _minimizedBox.Text = Lang.T("startTray");
+            if (_serviceTabsBox != null) _serviceTabsBox.Text = Lang.T("serviceTabs");
+            if (_languageCaption != null) _languageCaption.Text = Lang.T("language");
+            if (_settingsNote != null) _settingsNote.Text = Lang.T("settingsNote");
+            if (_langTitle != null) _langTitle.Text = Lang.T("chooseLanguage");
+            if (_socCard != null) _socCard.SetCaption(Lang.T("soc"));
+            if (_batVoltCard != null) _batVoltCard.SetCaption(Lang.T("batV"));
+            if (_batTempCard != null) _batTempCard.SetCaption(Lang.T("batC"));
+            if (_loadCard != null) _loadCard.SetCaption(Lang.T("load"));
+            if (_chargeCard != null) _chargeCard.SetCaption(Lang.T("charge"));
+            if (_dischargeCard != null) _dischargeCard.SetCaption(Lang.T("discharge"));
+            if (_gridVoltCard != null) _gridVoltCard.SetCaption(Lang.T("gridV"));
+            if (_purchaseCard != null) _purchaseCard.SetCaption(Lang.T("purchase"));
+            if (_statusTitle != null && (_lastSnap == null))
+                _statusTitle.Text = Lang.T("connecting");
+            if (_tray != null)
+                _tray.Text = Lang.T("trayWait");
+            if (_trayMenu != null && _trayMenu.Items.Count >= 3)
+            {
+                _trayMenu.Items[0].Text = Lang.T("open");
+                _trayMenu.Items[1].Text = Lang.T("testNotify");
+                _trayMenu.Items[2].Text = Lang.T("exit");
+            }
+            if (_languageBox != null)
+            {
+                _languageUiReady = false;
+                _languageBox.SelectedIndex = LanguageIndex(Lang.Code);
+                _languageUiReady = true;
+            }
+            if (_eventsBtn != null)
+                ApplyServiceTabs();
+        }
+
+        private static int LanguageIndex(string code)
+        {
+            if (code == "ru") return 1;
+            if (code == "uk") return 2;
+            return 0;
+        }
+
+        private static string LanguageCode(int index)
+        {
+            if (index == 1) return "ru";
+            if (index == 2) return "uk";
+            return "en";
         }
 
         private void BuildLogin()
@@ -494,33 +653,35 @@ namespace InvertorMonitor
             };
             card.MouseDown += DragWindow;
 
-            Label title = MakeLabel("Вход в AEC Cloud", 16, FontStyle.Bold, TextMain);
-            title.Location = new Point(22, 18);
-            title.AutoSize = true;
-            card.Controls.Add(title);
+            _loginTitle = MakeLabel(Lang.T("loginTitle"), 16, FontStyle.Bold, TextMain);
+            _loginTitle.Location = new Point(22, 18);
+            _loginTitle.AutoSize = true;
+            card.Controls.Add(_loginTitle);
 
-            Label hint = MakeLabel("Тот же аккаунт, что в приложении.", 8.5f, FontStyle.Regular, TextMuted);
-            hint.Location = new Point(24, 48);
-            hint.AutoSize = true;
-            card.Controls.Add(hint);
+            _loginHint = MakeLabel(Lang.T("loginHint"), 8.5f, FontStyle.Regular, TextMuted);
+            _loginHint.Location = new Point(24, 48);
+            _loginHint.AutoSize = true;
+            card.Controls.Add(_loginHint);
 
-            card.Controls.Add(MakeCaption("Email или аккаунт", 24, 84));
+            _emailCaption = MakeCaption(Lang.T("email"), 24, 84);
+            card.Controls.Add(_emailCaption);
             _emailBox = MakeTextBox(24, 104, 304, false);
             card.Controls.Add(_emailBox);
 
-            card.Controls.Add(MakeCaption("Пароль", 24, 142));
+            _passwordCaption = MakeCaption(Lang.T("password"), 24, 142);
+            card.Controls.Add(_passwordCaption);
             _passwordBox = MakeTextBox(24, 162, 304, true);
             card.Controls.Add(_passwordBox);
 
             _rememberBox = new CheckBox();
-            _rememberBox.Text = "Запомнить пароль";
+            _rememberBox.Text = Lang.T("remember");
             _rememberBox.ForeColor = TextMuted;
             _rememberBox.Location = new Point(24, 202);
             _rememberBox.AutoSize = true;
             _rememberBox.Checked = true;
             card.Controls.Add(_rememberBox);
 
-            _loginButton = MakeButton("Войти", 24, 236, 304, 36);
+            _loginButton = MakeButton(Lang.T("signIn"), 24, 236, 304, 36);
             _loginButton.Click += delegate { BeginLogin(); };
             card.Controls.Add(_loginButton);
 
@@ -553,11 +714,11 @@ namespace InvertorMonitor
             _topBar = top;
             _dashPanel.Controls.Add(top);
 
-            Label title = MakeLabel("Инвертор", 11, FontStyle.Bold, TextMain);
-            title.Location = new Point(2, 8);
-            title.AutoSize = true;
-            title.MouseDown += DragWindow;
-            top.Controls.Add(title);
+            _dashTitle = MakeLabel(Lang.T("appTitle"), 11, FontStyle.Bold, TextMain);
+            _dashTitle.Location = new Point(2, 8);
+            _dashTitle.AutoSize = true;
+            _dashTitle.MouseDown += DragWindow;
+            top.Controls.Add(_dashTitle);
 
             Button hideBtn = MakeChromeButton("–", 314, 4);
             hideBtn.Click += delegate { Hide(); };
@@ -579,7 +740,7 @@ namespace InvertorMonitor
             _statusCard.BringToFront();
 
             _statusTitle = new HitLabel();
-            _statusTitle.Text = "Подключение...";
+            _statusTitle.Text = Lang.T("connecting");
             _statusTitle.Font = new Font("Segoe UI", 16, FontStyle.Bold);
             _statusTitle.ForeColor = Color.White;
             _statusTitle.BackColor = Color.Transparent;
@@ -608,14 +769,14 @@ namespace InvertorMonitor
                 cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
             cards.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
             cards.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
-            _socCard = AddCard(cards, 0, 0, "АКБ, %");
-            _batVoltCard = AddCard(cards, 1, 0, "АКБ, В");
-            _batTempCard = AddCard(cards, 2, 0, "АКБ, °C");
-            _loadCard = AddCard(cards, 3, 0, "Нагрузка");
-            _chargeCard = AddCard(cards, 0, 1, "Заряд");
-            _dischargeCard = AddCard(cards, 1, 1, "Разряд");
-            _gridVoltCard = AddCard(cards, 2, 1, "Сеть, В");
-            _purchaseCard = AddCard(cards, 3, 1, "Общ. нагрузка");
+            _socCard = AddCard(cards, 0, 0, Lang.T("soc"));
+            _batVoltCard = AddCard(cards, 1, 0, Lang.T("batV"));
+            _batTempCard = AddCard(cards, 2, 0, Lang.T("batC"));
+            _loadCard = AddCard(cards, 3, 0, Lang.T("load"));
+            _chargeCard = AddCard(cards, 0, 1, Lang.T("charge"));
+            _dischargeCard = AddCard(cards, 1, 1, Lang.T("discharge"));
+            _gridVoltCard = AddCard(cards, 2, 1, Lang.T("gridV"));
+            _purchaseCard = AddCard(cards, 3, 1, Lang.T("purchase"));
             _dashPanel.Controls.Add(cards);
             cards.BringToFront();
 
@@ -651,11 +812,11 @@ namespace InvertorMonitor
             pageHost.Controls.Add(_lightPage);
             pageHost.Controls.Add(_eventsPage);
 
-            _eventsBtn = MakeTabButton("События");
-            _lightBtn = MakeTabButton("История");
-            _fieldsBtn = MakeTabButton("Данные");
-            _debugBtn = MakeTabButton("Отладка");
-            _settingsBtn = MakeTabButton("Настройки");
+            _eventsBtn = MakeTabButton(Lang.T("events"));
+            _lightBtn = MakeTabButton(Lang.T("history"));
+            _fieldsBtn = MakeTabButton(Lang.T("data"));
+            _debugBtn = MakeTabButton(Lang.T("debug"));
+            _settingsBtn = MakeTabButton(Lang.T("settings"));
             tabButtons.Controls.Add(_eventsBtn);
             tabButtons.Controls.Add(_lightBtn);
             tabButtons.Controls.Add(_fieldsBtn);
@@ -681,7 +842,7 @@ namespace InvertorMonitor
             EnableDoubleBuffer(_eventList);
             _eventsPage.Controls.Add(_eventList);
 
-            _moreEventsBtn = MakeTabButton("Показать за предыдущую неделю");
+            _moreEventsBtn = MakeTabButton(Lang.T("moreEvents"));
             _moreEventsBtn.Dock = DockStyle.Bottom;
             _moreEventsBtn.Width = 240;
             _moreEventsBtn.Height = 26;
@@ -727,7 +888,8 @@ namespace InvertorMonitor
             _lightDate.Size = new Size(200, 20);
             page.Controls.Add(_lightDate);
 
-            Button todayBtn = MakeTabButton("Сегодня");
+            _todayBtn = MakeTabButton(Lang.T("today"));
+            Button todayBtn = _todayBtn;
             todayBtn.Location = new Point(12, 118);
             todayBtn.Click += delegate
             {
@@ -736,7 +898,8 @@ namespace InvertorMonitor
             };
             page.Controls.Add(todayBtn);
 
-            Button calendarBtn = MakeTabButton("Календарь");
+            _calendarBtn = MakeTabButton(Lang.T("calendar"));
+            Button calendarBtn = _calendarBtn;
             calendarBtn.Location = new Point(98, 118);
             calendarBtn.Click += delegate { OpenCalendar(); };
             page.Controls.Add(calendarBtn);
@@ -821,7 +984,7 @@ namespace InvertorMonitor
         private void BuildSettingsTab(Panel tab)
         {
             _notifyBox = new CheckBox();
-            _notifyBox.Text = "Уведомления Windows о свете";
+            _notifyBox.Text = Lang.T("notify");
             _notifyBox.ForeColor = TextMain;
             _notifyBox.AutoSize = true;
             _notifyBox.Location = new Point(16, 18);
@@ -830,7 +993,7 @@ namespace InvertorMonitor
             tab.Controls.Add(_notifyBox);
 
             _autostartBox = new CheckBox();
-            _autostartBox.Text = "Запускать вместе с Windows";
+            _autostartBox.Text = Lang.T("autostart");
             _autostartBox.ForeColor = TextMain;
             _autostartBox.AutoSize = true;
             _autostartBox.Location = new Point(16, 50);
@@ -839,7 +1002,7 @@ namespace InvertorMonitor
             tab.Controls.Add(_autostartBox);
 
             _minimizedBox = new CheckBox();
-            _minimizedBox.Text = "Запускать свёрнутым в трей";
+            _minimizedBox.Text = Lang.T("startTray");
             _minimizedBox.ForeColor = TextMain;
             _minimizedBox.AutoSize = true;
             _minimizedBox.Location = new Point(16, 82);
@@ -848,7 +1011,7 @@ namespace InvertorMonitor
             tab.Controls.Add(_minimizedBox);
 
             _serviceTabsBox = new CheckBox();
-            _serviceTabsBox.Text = "Показывать Данные и Отладку";
+            _serviceTabsBox.Text = Lang.T("serviceTabs");
             _serviceTabsBox.ForeColor = TextMain;
             _serviceTabsBox.AutoSize = true;
             _serviceTabsBox.Location = new Point(16, 114);
@@ -856,14 +1019,32 @@ namespace InvertorMonitor
             _serviceTabsBox.CheckedChanged += delegate { SaveUiSettings(); };
             tab.Controls.Add(_serviceTabsBox);
 
-            Label note = MakeLabel(
-                "Показатели обновляются каждые 3 секунды.\r\n" +
-                "Временный журнал отладки: %AppData%\\InvertorMonitor\\debug.log\r\n" +
-                "Закрытие окна сворачивает программу в трей, чтобы уведомления продолжали приходить.",
-                9, FontStyle.Regular, TextMuted);
-            note.Location = new Point(16, 146);
-            note.Size = new Size(340, 72);
-            tab.Controls.Add(note);
+            _languageCaption = MakeLabel(Lang.T("language"), 9, FontStyle.Regular, TextMuted);
+            _languageCaption.Location = new Point(16, 146);
+            _languageCaption.AutoSize = true;
+            tab.Controls.Add(_languageCaption);
+
+            _languageBox = new ComboBox();
+            _languageBox.DropDownStyle = ComboBoxStyle.DropDownList;
+            _languageBox.Location = new Point(16, 168);
+            _languageBox.Width = 200;
+            _languageBox.Items.Add("English");
+            _languageBox.Items.Add("Русский");
+            _languageBox.Items.Add("Українська");
+            _languageBox.SelectedIndex = LanguageIndex(_settings.Language);
+            _languageBox.SelectedIndexChanged += delegate
+            {
+                if (!_languageUiReady)
+                    return;
+                ChooseLanguage(LanguageCode(_languageBox.SelectedIndex), false);
+            };
+            tab.Controls.Add(_languageBox);
+
+            _settingsNote = MakeLabel(Lang.T("settingsNote"), 9, FontStyle.Regular, TextMuted);
+            _settingsNote.Location = new Point(16, 198);
+            _settingsNote.Size = new Size(340, 40);
+            tab.Controls.Add(_settingsNote);
+            _languageUiReady = true;
         }
 
         private void BeginLogin()
@@ -874,12 +1055,12 @@ namespace InvertorMonitor
             string password = _passwordBox.Text ?? "";
             if (email.Length == 0 || password.Length == 0)
             {
-                _loginError.Text = "Введите email и пароль.";
+                _loginError.Text = Lang.T("needCredentials");
                 return;
             }
             _busy = true;
             _loginButton.Enabled = false;
-            _loginError.Text = "Вход...";
+            _loginError.Text = Lang.T("signingIn");
             DebugLog.Write("LOGIN start");
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -902,7 +1083,7 @@ namespace InvertorMonitor
                     if (!ok)
                     {
                         DebugLog.Write("LOGIN fail " + error);
-                        _loginError.Text = string.IsNullOrEmpty(error) ? "Не удалось войти." : error;
+                        _loginError.Text = string.IsNullOrEmpty(error) ? Lang.T("loginFailed") : error;
                         _loginPanel.Visible = true;
                         _dashPanel.Visible = false;
                         return;
@@ -957,7 +1138,7 @@ namespace InvertorMonitor
                 return;
             if (_currentPlant == null)
             {
-                SetBanner(GridState.Unknown, "Нет станции", "");
+                SetBanner(GridState.Unknown, Lang.T("noPlant"), "");
                 return;
             }
             PlantItem plant = _currentPlant;
@@ -1102,20 +1283,19 @@ namespace InvertorMonitor
             _lastSnap = snap;
             SettingsStore.SaveSnapshot(snap.RawJson);
             SetBanner(snap.Grid, snap.GridTitle, snap.GridSubtitle);
-            UpdateTrayIcon(snap.Grid == GridState.Off);
             _socCard.SetValue(SnapshotBuilder.Format(snap.BatterySoc, "%"));
-            _batVoltCard.SetValue(SnapshotBuilder.Format(snap.BatteryVoltage, "В"));
+            _batVoltCard.SetValue(SnapshotBuilder.Format(snap.BatteryVoltage, Lang.UnitV()));
             _batTempCard.SetValue(SnapshotBuilder.Format(snap.BatteryTemp, "°C"));
-            _loadCard.SetValue(SnapshotBuilder.Format(snap.LoadPower, "Вт"));
-            _chargeCard.SetValue(SnapshotBuilder.Format(snap.ChargePower, "Вт"));
-            _dischargeCard.SetValue(SnapshotBuilder.Format(snap.DischargePower, "Вт"));
-            _gridVoltCard.SetValue(SnapshotBuilder.Format(snap.GridVoltage, "В"));
-            _purchaseCard.SetValue(SnapshotBuilder.Format(snap.GridPurchasePower, "Вт"));
+            _loadCard.SetValue(SnapshotBuilder.Format(snap.LoadPower, Lang.UnitW()));
+            _chargeCard.SetValue(SnapshotBuilder.Format(snap.ChargePower, Lang.UnitW()));
+            _dischargeCard.SetValue(SnapshotBuilder.Format(snap.DischargePower, Lang.UnitW()));
+            _gridVoltCard.SetValue(SnapshotBuilder.Format(snap.GridVoltage, Lang.UnitV()));
+            _purchaseCard.SetValue(SnapshotBuilder.Format(snap.GridPurchasePower, Lang.UnitW()));
             _fieldsBox.Text = SnapshotBuilder.DescribeFields(snap.AllFields);
             _debugBox.Text = DebugLog.ReadTail(20000);
             _debugBox.SelectionStart = _debugBox.Text.Length;
             _debugBox.ScrollToCaret();
-            _tray.Text = TrimTray("Инвертор: " + snap.GridTitle + ", АКБ " + SnapshotBuilder.Format(snap.BatterySoc, "%"));
+            _tray.Text = TrimTray(Lang.T("trayStatus") + snap.GridTitle + ", " + Lang.T("batteryShort") + SnapshotBuilder.Format(snap.BatterySoc, "%"));
             ConsiderGridChange(snap);
             if ((DateTime.Now - _historyRefreshAt).TotalSeconds >= 15)
                 RefreshHistory();
@@ -1189,21 +1369,20 @@ namespace InvertorMonitor
             _pendingCount = 0;
             if (snap.Grid == GridState.Off)
             {
-                string text = "Нет света. Дом питается от аккумулятора. Заряд АКБ: " + SnapshotBuilder.Format(snap.BatterySoc, "%");
+                string text = Lang.T("lightOffMsg") + SnapshotBuilder.Format(snap.BatterySoc, "%");
                 if (!LightStore.UseServer)
-                    AddEvent("Нет света", DateTime.Now, true);
+                    AddEvent(false, DateTime.Now, true);
                 if (_settings.Notifications)
-                    ShowToast("Нет света", text);
+                    ShowToast(Lang.T("lightOff"), text);
             }
             else
             {
-                string text = "Есть свет. Городская сеть появилась.";
+                string text = Lang.T("lightOnMsg");
                 if (!LightStore.UseServer)
-                    AddEvent("Есть свет", DateTime.Now, true);
+                    AddEvent(true, DateTime.Now, true);
                 if (_settings.Notifications)
-                    ShowToast("Есть свет", text);
+                    ShowToast(Lang.T("lightOn"), text);
             }
-            UpdateTrayIcon(snap.Grid == GridState.Off);
         }
 
         private void SetBanner(GridState state, string title, string hint)
@@ -1222,7 +1401,10 @@ namespace InvertorMonitor
 
         private void UpdateTrayIcon(bool lightOff)
         {
-            _tray.Icon = CreateAppIcon(lightOff);
+            if (_trayLightOff.HasValue && _trayLightOff.Value == lightOff)
+                return;
+            _trayLightOff = lightOff;
+            _tray.Icon = lightOff ? _trayOffIcon : _trayOnIcon;
         }
 
         private void RecordStartupState(GridState current)
@@ -1233,7 +1415,7 @@ namespace InvertorMonitor
             {
                 _historyLast = current;
                 if (!LightStore.UseServer)
-                    AddEvent(current == GridState.On ? "Есть свет" : "Нет света", DateTime.Now, true);
+                    AddEvent(current == GridState.On, DateTime.Now, true);
                 return;
             }
             MaybeRecordMissedChange(current);
@@ -1245,7 +1427,7 @@ namespace InvertorMonitor
                 return;
             _historyLast = current;
             if (!LightStore.UseServer)
-                AddEvent(current == GridState.On ? "Есть свет" : "Нет света", DateTime.Now, true);
+                AddEvent(current == GridState.On, DateTime.Now, true);
             else
                 RefreshHistory();
         }
@@ -1295,18 +1477,18 @@ namespace InvertorMonitor
             });
         }
 
-        private void AddEvent(string text, DateTime at, bool persist)
+        private void AddEvent(bool on, DateTime at, bool persist)
         {
             LightEvent ev = new LightEvent();
             ev.At = at;
-            ev.On = text == "Есть свет";
+            ev.On = on;
             _loadedEvents.Insert(0, ev);
             RebuildEventList();
             if (!persist)
                 return;
-            SettingsStore.AppendLog(text);
-            DebugLog.Write("EVENT " + text);
-            bool on = ev.On;
+            string label = on ? Lang.T("lightOn") : Lang.T("lightOff");
+            SettingsStore.AppendLog(label);
+            DebugLog.Write("EVENT " + label);
             ThreadPool.QueueUserWorkItem(delegate { LightStore.Post(on, at); });
         }
 
@@ -1329,7 +1511,7 @@ namespace InvertorMonitor
                 {
                     if (ev.At < from || ev.At >= to)
                         continue;
-                    string line = ev.At.ToString("dd.MM") + " - " + ev.At.ToString("HH:mm") + "   " + (ev.On ? "Есть свет" : "Нет света");
+                    string line = ev.At.ToString("dd.MM") + " - " + ev.At.ToString("HH:mm") + "   " + (ev.On ? Lang.T("lightOn") : Lang.T("lightOff"));
                     _eventList.Items.Add(new EventRow(false, line, ev.On));
                 }
             }
@@ -1501,6 +1683,10 @@ namespace InvertorMonitor
             _saveStateTimer.Stop();
             _tray.Visible = false;
             _tray.Dispose();
+            if (_trayOnIcon != null)
+                _trayOnIcon.Dispose();
+            if (_trayOffIcon != null)
+                _trayOffIcon.Dispose();
         }
 
         private void RestoreWindowPlacement()
@@ -1795,6 +1981,9 @@ namespace InvertorMonitor
             return CreateAppIcon(false);
         }
 
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        private static extern bool DestroyIcon(IntPtr handle);
+
         private static Icon CreateAppIcon(bool alert)
         {
             Bitmap bmp = new Bitmap(32, 32);
@@ -1806,7 +1995,17 @@ namespace InvertorMonitor
                 using (Brush b = new SolidBrush(color))
                     g.FillEllipse(b, 2, 2, 28, 28);
             }
-            return Icon.FromHandle(bmp.GetHicon());
+            IntPtr handle = bmp.GetHicon();
+            try
+            {
+                using (Icon tmp = Icon.FromHandle(handle))
+                    return (Icon)tmp.Clone();
+            }
+            finally
+            {
+                DestroyIcon(handle);
+                bmp.Dispose();
+            }
         }
 
         private sealed class PlantItem
@@ -1945,6 +2144,11 @@ namespace InvertorMonitor
                     }
                     Invalidate();
                 };
+            }
+
+            public void SetCaption(string caption)
+            {
+                _caption.Text = caption ?? "";
             }
 
             public void SetValue(string value)

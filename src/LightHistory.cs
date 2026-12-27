@@ -21,29 +21,9 @@ namespace InvertorMonitor
             int hours = minutes / 60;
             int mins = minutes % 60;
             string when = day.Date == DateTime.Today
-                ? "сегодня"
-                : day.ToString("dd.MM");
-            return "Электричество было " + when + "\r\n" + hours + " " + HourWord(hours) + " " + mins + " " + MinuteWord(mins);
-        }
-
-        private static string HourWord(int value)
-        {
-            int n = Math.Abs(value) % 100;
-            int n1 = n % 10;
-            if (n > 10 && n < 20) return "часов";
-            if (n1 == 1) return "час";
-            if (n1 >= 2 && n1 <= 4) return "часа";
-            return "часов";
-        }
-
-        private static string MinuteWord(int value)
-        {
-            int n = Math.Abs(value) % 100;
-            int n1 = n % 10;
-            if (n > 10 && n < 20) return "минут";
-            if (n1 == 1) return "минута";
-            if (n1 >= 2 && n1 <= 4) return "минуты";
-            return "минут";
+                ? Lang.T("powerToday")
+                : Lang.T("powerOnDay") + day.ToString("dd.MM");
+            return when + "\r\n" + hours + " " + Lang.HourWord(hours) + " " + mins + " " + Lang.MinuteWord(mins);
         }
 
         public static int CountLightMinutes(Dictionary<string, object> device, DateTime day)

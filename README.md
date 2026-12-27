@@ -20,7 +20,7 @@
 6. В папке появится `InvertorMonitor.exe`, а на рабочем столе ярлык **Инвертор**. Запустите виджет ярлыком или файлом.
 7. Введите email и пароль AEC и нажмите вход.
 
-Готово. При первом запуске виджет сам добавится в автозагрузку Windows. После перезагрузки компьютера он появится в том же месте и в том же виде: полном или уменьшенном. Уменьшенную плашку можно растянуть за края. Окно можно свернуть в трей возле часов.
+Готово. При первом запуске виджет сам добавится в автозагрузку Windows и предложит выбрать язык: English, Русский или Українська. По умолчанию используется английский, позже язык можно сменить в настройках. После перезагрузки компьютера виджет появится в том же месте и в том же виде: полном или уменьшенном. Нажатие на «Есть свет» или «Нет света» сворачивает виджет до маленькой кнопки, размер которой можно изменить, потянув за края. Окно можно свернуть в трей возле часов.
 
 Без сервера история света хранится только на этом компьютере и только пока он включён.
 
@@ -44,7 +44,7 @@
    - `serverUrl` — `http://IP-сервера:8787`
    - `serverToken` — тот же `API_TOKEN`
 10. Перезапустите `InvertorMonitor.exe`.
-11. Откройте своего бота в Telegram и нажмите Start.
+11. Откройте своего бота в Telegram и нажмите Start. Первым меню бот предложит выбрать язык: English, Русский или Українська. Потом язык можно сменить кнопкой Language.
 
 ## Українська
 
@@ -63,7 +63,7 @@
 6. У папці з'явиться `InvertorMonitor.exe`, а на робочому столі ярлик **Інвертор**. Запустіть віджет ярликом або файлом.
 7. Введіть email і пароль AEC і натисніть вхід.
 
-Готово. Під час першого запуску віджет сам додасться в автозавантаження Windows. Після перезавантаження комп'ютера він з'явиться на тому самому місці і в тому самому вигляді: повному або зменшеному. Зменшену плашку можна розтягнути за краї. Вікно можна згорнути в трей біля годинника.
+Готово. Під час першого запуску віджет сам додасться в автозавантаження Windows і запропонує обрати мову: English, Русский або Українська. За замовчуванням використовується англійська, пізніше мову можна змінити в налаштуваннях. Після перезавантаження комп'ютера віджет з'явиться на тому самому місці і в тому самому вигляді: повному або зменшеному. Натискання на «Є світло» або «Немає світла» згортає віджет до маленької кнопки, розмір якої можна змінити, потягнувши за краї. Вікно можна згорнути в трей біля годинника.
 
 Без сервера історія світла зберігається лише на цьому комп'ютері і лише поки він увімкнений.
 
@@ -87,7 +87,7 @@
    - `serverUrl` — `http://IP-сервера:8787`
    - `serverToken` — той самий `API_TOKEN`
 10. Перезапустіть `InvertorMonitor.exe`.
-11. Відкрийте свого бота в Telegram і натисніть Start.
+11. Відкрийте свого бота в Telegram і натисніть Start. Першим меню бот запропонує обрати мову: English, Русский або Українська. Потім мову можна змінити кнопкою Language.
 
 ## English
 
@@ -106,7 +106,7 @@
 6. The folder will contain `InvertorMonitor.exe`, and the Desktop will get an **Инвертор** shortcut. Start the widget from the shortcut or the file.
 7. Enter the AEC email and password and sign in.
 
-Done. On the first launch the widget adds itself to Windows startup. After a reboot it returns to the same place and the same full or compact size. Drag the edges of the compact plaque to resize it. You can minimize the window to the tray near the clock.
+Done. On the first launch the widget adds itself to Windows startup and asks for a language: English, Русский, or Українська. English is the default, and the language can be changed later in Settings. After a reboot it returns to the same place and the same full or compact size. Clicking Power on or Power off collapses the widget to a small button. Drag the edges of that button to resize it. You can minimize the window to the tray near the clock.
 
 Without a server, light history is stored only on this computer and only while it is on.
 
@@ -130,4 +130,4 @@ This is optional. You need an Ubuntu server, Docker, the AEC login, a Telegram b
    - `serverUrl` — `http://SERVER-IP:8787`
    - `serverToken` — the same `API_TOKEN`
 10. Restart `InvertorMonitor.exe`.
-11. Open your bot in Telegram and press Start.
+11. Open your bot in Telegram and press Start. The first menu asks for a language: English, Русский, or Українська. Later the language can be changed with the Language button.

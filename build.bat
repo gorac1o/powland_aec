@@ -19,7 +19,8 @@ if errorlevel 1 (
   "%~dp0src\Program.cs" "%~dp0src\MainForm.cs" "%~dp0src\CloudClient.cs" ^
   "%~dp0src\Snapshot.cs" "%~dp0src\SettingsStore.cs" "%~dp0src\JsonUtil.cs" ^
   "%~dp0src\DebugLog.cs" "%~dp0src\ToastNotifier.cs" ^
-  "%~dp0src\LightHistory.cs" "%~dp0src\CalendarPopup.cs" "%~dp0src\LightStore.cs"
+  "%~dp0src\LightHistory.cs" "%~dp0src\CalendarPopup.cs" "%~dp0src\LightStore.cs" ^
+  "%~dp0src\Lang.cs"
 if errorlevel 1 (
   echo Build failed.
   exit /b 1

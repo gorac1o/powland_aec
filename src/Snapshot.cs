@@ -47,10 +47,10 @@ namespace InvertorMonitor
             get
             {
                 if (Grid == GridState.On)
-                    return "Есть свет";
+                    return Lang.T("lightOn");
                 if (Grid == GridState.Off)
-                    return "Нет света";
-                return "Нет данных";
+                    return Lang.T("lightOff");
+                return Lang.T("noData");
             }
         }
 

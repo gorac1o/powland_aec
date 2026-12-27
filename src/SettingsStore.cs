@@ -26,6 +26,8 @@ namespace InvertorMonitor
         public bool Compact = false;
         public int CompactWidth = 368;
         public int CompactHeight = 46;
+        public string Language = "en";
+        public bool LanguageChosen = false;
     }
 
     internal static class SettingsStore
@@ -64,6 +66,8 @@ namespace InvertorMonitor
                 s.Compact = GetBool(dict, "compact", false);
                 s.CompactWidth = JsonUtil.GetInt(dict, "compactWidth", 368);
                 s.CompactHeight = JsonUtil.GetInt(dict, "compactHeight", 46);
+                s.Language = JsonUtil.GetString(dict, "language") ?? "en";
+                s.LanguageChosen = GetBool(dict, "languageChosen", false);
                 string protectedPassword = JsonUtil.GetString(dict, "passwordProtected");
                 if (!string.IsNullOrEmpty(protectedPassword))
                     s.Password = Unprotect(protectedPassword);
@@ -94,6 +98,8 @@ namespace InvertorMonitor
             dict["compact"] = s.Compact;
             dict["compactWidth"] = s.CompactWidth;
             dict["compactHeight"] = s.CompactHeight;
+            dict["language"] = string.IsNullOrEmpty(s.Language) ? "en" : s.Language;
+            dict["languageChosen"] = s.LanguageChosen;
             dict["passwordProtected"] = s.RememberPassword ? Protect(s.Password ?? "") : "";
             File.WriteAllText(FilePath, JsonUtil.Serialize(dict), Encoding.UTF8);
             ApplyAutostart(s.StartWithWindows);
